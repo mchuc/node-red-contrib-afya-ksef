@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Faktura z rozliczeniem (obciążenia: do zapłaty ≠ wartość faktury), dane zanonimizowane -->
+<Faktura xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek>
+<KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>
+<WariantFormularza>3</WariantFormularza>
+<DataWytworzeniaFa>2026-11-02T09:48:29.3290364+01:00</DataWytworzeniaFa>
+<SystemInfo>SYSTEM</SystemInfo>
+</Naglowek>
+<Podmiot1>
+<DaneIdentyfikacyjne>
+<NIP>5555555555</NIP>
+<Nazwa>Wspólnota Mieszkaniowa "PRZYKŁADOWA"</Nazwa>
+</DaneIdentyfikacyjne>
+<Adres>
+<KodKraju>PL</KodKraju>
+<AdresL1>00-001 Miasto</AdresL1>
+<AdresL2>Przykładowa 1-9</AdresL2>
+</Adres>
+</Podmiot1>
+<Podmiot2>
+<DaneIdentyfikacyjne>
+<NIP>1111111111</NIP>
+<Nazwa>Przychodnia Przykładowa sp. z o.o.</Nazwa>
+</DaneIdentyfikacyjne>
+<Adres>
+<KodKraju>PL</KodKraju>
+<AdresL1>00-001 Miasto</AdresL1>
+<AdresL2>Przykładowa 9/1U</AdresL2>
+</Adres>
+<JST>2</JST>
+<GV>2</GV>
+</Podmiot2>
+<Fa>
+<KodWaluty>PLN</KodWaluty>
+<P_1>2026-11-02</P_1>
+<P_2>FS 12/11/2026</P_2>
+<P_6>2026-11-02</P_6>
+<P_13_1>448.17</P_13_1>
+<P_14_1>103.09</P_14_1>
+<P_13_2>26.67</P_13_2>
+<P_14_2>2.13</P_14_2>
+<P_15>580.06</P_15>
+<Adnotacje>
+<P_16>2</P_16>
+<P_17>2</P_17>
+<P_18>2</P_18>
+<P_18A>2</P_18A>
+<Zwolnienie>
+<P_19N>1</P_19N>
+</Zwolnienie>
+<NoweSrodkiTransportu>
+<P_22N>1</P_22N>
+</NoweSrodkiTransportu>
+<P_23>2</P_23>
+<PMarzy>
+<P_PMarzyN>1</P_PMarzyN>
+</PMarzy>
+</Adnotacje>
+<RodzajFaktury>VAT</RodzajFaktury>
+<DodatkowyOpis>
+<Klucz>Dotyczy</Klucz>
+<Wartosc>00-001 Miasto, Przykładowa 9/1U, Użytkowy, 01-001</Wartosc>
+</DodatkowyOpis>
+<DodatkowyOpis>
+<Klucz>Komentarz</Klucz>
+<Wartosc>Naliczenia 11/2026</Wartosc>
+</DodatkowyOpis>
+<FaWiersz>
+<NrWierszaFa>1</NrWierszaFa>
+<UU_ID>28376143</UU_ID>
+<P_7>Zimna woda i odprowadzanie ścieków</P_7>
+<Indeks>O0034</Indeks>
+<P_8A>m3</P_8A>
+<P_8B>1.92</P_8B>
+<P_9A>13.89</P_9A>
+<P_11>26.67</P_11>
+<P_12>8</P_12>
+</FaWiersz>
+<FaWiersz>
+<NrWierszaFa>2</NrWierszaFa>
+<UU_ID>28376147</UU_ID>
+<P_7>Centralne ogrzewanie - opłata stała</P_7>
+<Indeks>O0043</Indeks>
+<P_8A>m2</P_8A>
+<P_8B>113.64</P_8B>
+<P_9A>2.08</P_9A>
+<P_11>236.37</P_11>
+<P_12>23</P_12>
+</FaWiersz>
+<FaWiersz>
+<NrWierszaFa>3</NrWierszaFa>
+<UU_ID>28376148</UU_ID>
+<P_7>Centralne ogrzewanie - opłata zmienna</P_7>
+<Indeks>O0044</Indeks>
+<P_8A>GJ</P_8A>
+<P_8B>1.88</P_8B>
+<P_9A>107.35</P_9A>
+<P_11>201.82</P_11>
+<P_12>23</P_12>
+</FaWiersz>
+<FaWiersz>
+<NrWierszaFa>4</NrWierszaFa>
+<UU_ID>28376149</UU_ID>
+<P_7>Podgrzanie wody</P_7>
+<Indeks>O0045</Indeks>
+<P_8A>m3</P_8A>
+<P_8B>0.31</P_8B>
+<P_9A>32.2</P_9A>
+<P_11>9.98</P_11>
+<P_12>23</P_12>
+</FaWiersz>
+<Rozliczenie>
+<Obciazenia>
+<Kwota>179.55</Kwota>
+<Powod>Utrzymanie czystości (O0001), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>56.82</Kwota>
+<Powod>Utrzymanie terenów zielonych (O0002), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>3.41</Kwota>
+<Powod>Przegląd budowlany (okresowy / pięcioletni) (O0003), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>136.37</Kwota>
+<Powod>Energia elektryczna części wspólnej (O0004), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>15.91</Kwota>
+<Powod>Ubezpieczenie (O0006), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>60.23</Kwota>
+<Powod>Serwis wind / platform (O0009), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>3.41</Kwota>
+<Powod>Woda w części wspólnej (O0015), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>92.05</Kwota>
+<Powod>Zarządzanie (O0017), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>7.95</Kwota>
+<Powod>Obsługa prawna (O0020), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>5.68</Kwota>
+<Powod>Ciepło w części wspólnej (O0038), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>31.82</Kwota>
+<Powod>Inne opłaty (O0039), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>59.09</Kwota>
+<Powod>Naprawy bieżące i materiały eksploatacyjne (O0041), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>193.20</Kwota>
+<Powod>Wywóz nieczystości (O0052), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>5.68</Kwota>
+<Powod>UDT (O0055), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>161.37</Kwota>
+<Powod>Przeglądy i serwisy instalacji technicznych (Inne instalacje techniczne) (O0058), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>96.59</Kwota>
+<Powod>Fundusz remontowy (O0066), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>17.00</Kwota>
+<Powod>Wymiana wodomierzy (O0103), lokal 01-001</Powod>
+</Obciazenia>
+<Obciazenia>
+<Kwota>2.27</Kwota>
+<Powod>Przegląd budowlany pięcioletni (O0104), lokal 01-001</Powod>
+</Obciazenia>
+<SumaObciazen>1128.40</SumaObciazen>
+<DoZaplaty>1708.46</DoZaplaty>
+</Rozliczenie>
+<Platnosc>
+<TerminPlatnosci>
+<Termin>2026-11-11</Termin>
+</TerminPlatnosci>
+<FormaPlatnosci>6</FormaPlatnosci>
+<RachunekBankowy>
+<NrRB>39111122223333444455556666</NrRB>
+<OpisRachunku>Eksploatacja + media + FR</OpisRachunku>
+</RachunekBankowy>
+</Platnosc>
+</Fa>
+<Stopka>
+<Rejestry>
+<REGON>000000000</REGON>
+</Rejestry>
+</Stopka>
+</Faktura>

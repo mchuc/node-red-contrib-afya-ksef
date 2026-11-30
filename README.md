@@ -98,9 +98,19 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
 * two tables like a journal – **Przychody** (sales) and **Koszty** (purchases): issue date, **due date**,
   invoice number, counterparty with NIP (purchases: also the **bank account** with *kopiuj*), **KSeF number** with
   a *kopiuj* (copy) button, amounts and a total row; **sort by issue date or by due date**,
-* **☐ / ☑** in every row – costs: *paid*, revenue: *received*; tick it on the page, it is saved in Node-RED (separate
-  file, survives restarts); invoices marked as paid in their XML are ticked for good. Paid transfer cards move below a
-  line, so only the unpaid ones stay on top,
+* a **round tick** in every row – costs: *paid*, revenue: *received*; click it on the page, it is saved in Node-RED
+  (separate file, survives restarts), click again to undo; invoices marked as paid in their XML are ticked for good.
+  Paid costs and received revenue fold under a **Zapłacone / Otrzymane** bar in the tables and under a
+  **Pokaż zapłacone** button in the transfer list – only what is still open stays in view; the *Data wyst.* and
+  *Termin* headers sort,
+* **unreceived revenue from earlier months** stays at the very top (*Nieotrzymane z poprzednich miesięcy*) until you
+  tick it as received,
+* **settlement on the invoice** (`Rozliczenie` – e.g. an instalment for a phone, housing-community charges): the amount
+  to pay is the invoice's *DoZaplaty*, not its gross value – the transfer card says *Do zapłaty* with
+  "faktura … + obciążenia … = …", the table shows a *do zapłaty* badge, the SMS says it. In the tiles *paid / to pay*
+  are transfers (with the settlement), while **costs and operating profit stay at the invoice value** – a lease
+  invoice for 90,08 zł interest with a 3 221,52 zł capital instalment is a 90,08 zł cost and a 3 311,60 zł transfer;
+  an overpayment (*DoRozliczenia*) means nothing to pay,
 * **PDF** and **XML** for every invoice: *PDF* opens a readable invoice (parties, items, VAT summary, settlement,
   payment, notes, attachment, KSeF verification link) with *Save PDF / print*; amounts in payment notes are
   highlighted. *XML* shows / downloads the KSeF file. Downloaded XML is **cached for 30 days**,
@@ -131,7 +141,7 @@ Put the page behind HTTPS / VPN when it is reachable from the internet – it sh
 | `tekstPrzychody`, `tekstKoszty`, `tekst` | ready SMS texts; empty when nothing is new |
 | `przychody`, `koszty` | this month's journal: `ksef` (KSeF number), `numer` (invoice number), `data`, `otrzymana`, `kontrahent`, `nipKontrahenta`, `netto`, `vat`, `brutto`, `vatPln`, `waluta`, `typ`, `korekta`, `miesiac`; costs also `platnosc` (`konta`, `termin`, `forma`, `zaplacono`, `mpp`, …) |
 | `sumy` | `{ przychody: { PLN: { ile, netto, vat, brutto } }, koszty: {…}, wynik: {…} }` |
-| `rozliczenie` | per currency: `otrzymano`, `czekamy`, `wydano`, `doWydania`, `zyskObecny`, `zyskOczekiwany` (`{ netto, vat, brutto }`) |
+| `rozliczenie` | per currency (`{ netto, vat, brutto }`): `otrzymano`, `czekamy`, `wydano`, `doWydania` – money (transfers, with settlements from the invoices); `przychody`, `koszty`, `zyskObecny`, `zyskOczekiwany` – invoice values; `rozliczenia` (`{ przychody, koszty }`) – what settlements add to the transfers |
 | `miesiace` | the checked months with their journals and totals |
 | `firma`, `nip`, `miesiac`, `srodowisko`, `kwoty`, `typDaty` | context of the check |
 | `pierwszyOdczyt` | `true` on the very first check – invoices are only remembered |
@@ -218,7 +228,7 @@ ostrzeżenie po 3 godz. bez sprawdzenia), kafle **przychody** (otrzymano / czeka
 i **zysk operacyjny** – obecny (otrzymano − wydano) i oczekiwany (przychody − koszty), tabele **Przychody** i **Koszty**
 (data wystawienia, **termin płatności**, numer faktury z linkami **PDF** i **XML**, kontrahent z NIP-em – w kosztach
 też **konto z przyciskiem kopiuj** – **numer KSeF z przyciskiem kopiuj**, kwoty, wiersz „Razem”), **sortowanie po dacie
-wystawienia albo terminie płatności**, **odhaczanie ☐/☑** – koszty „zapłacona”, przychody „otrzymana” (zapisywane
+wystawienia albo terminie płatności** (też klikając nagłówki „Data wyst.” / „Termin”), **odhaczanie kółkiem** – koszty „zapłacona”, przychody „otrzymana” (zapisywane
 w Node-RED) i pod nimi
 **Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** (także „tytuł + nr KSeF”) – wszystko z przyciskiem
 *kopiuj*; karty po 2 w rzędzie z dużym terminem płatności i znaczkiem (czerwone **PO TERMINIE · N dni**, „zapłać dziś”,
@@ -226,6 +236,16 @@ w Node-RED) i pod nimi
 kreskę przy następnym otwarciu; termin (po terminie na
 czerwono), zapłacone wyszarzone, split payment z kwotą VAT, konto faktora. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
+Zapłacone koszty i otrzymane przychody chowają się pod paskiem **Zapłacone / Otrzymane** (w tabelach) i pod przyciskiem
+**Pokaż zapłacone** (w przelewach) – na wierzchu zostaje tylko to, co otwarte. **Nieotrzymane przychody z poprzednich
+miesięcy** są na samej górze strony, dopóki nie odhaczysz ich jako otrzymanych.
+
+**Rozliczenie na fakturze** (`Rozliczenie` – np. rata za telefon, opłaty wspólnoty): do przelewu idzie kwota
+**do zapłaty** z faktury, a nie samo brutto – karta pokazuje „faktura … + obciążenia … = …”, w tabeli jest znaczek
+„do zapłaty”, SMS też to mówi. W kaflach „wydano / do wydania” to przelewy (z rozliczeniem), a **koszty i zysk
+operacyjny – z wartości faktur**: faktura leasingowa na 90,08 zł odsetek z ratą kapitałową 3 221,52 zł to 90,08 zł
+kosztu i 3 311,60 zł przelewu. Nadpłata „do rozliczenia” = nic do zapłaty.
+
 Na dole strony: logo i link dobry.doctor oraz ORCID autora.
 
 **PDF** otwiera czytelną fakturę (strony, pozycje, VAT, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny

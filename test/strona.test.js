@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const F = require('../lib/faktury');
-const { zarejestrujStrone, normalizujSciezke, stronaFaktur } = require('../lib/strona');
+const { zarejestrujStrone, normalizujSciezke, stronaFaktur, fragmentyPoOdhaczeniu } = require('../lib/strona');
 const { czytajPlatnosc } = require('../lib/platnosc');
 const { fakturyTestowe, faktura, xmlFaktury, MY, PACJENT } = require('./fixtures/atrapa');
 
@@ -55,8 +55,8 @@ test('strona: dwie tabele z numerami KSeF, sumy, wynik, nawigacja miesięcy', ()
   const { biez, poprz, stan: s } = stan('netto');
   const html = stronaFaktur(s, { miesiac: '' });
   assert.match(html, new RegExp(`<b>${F.nazwaMiesiaca(biez)}</b>`)); // domyślnie najnowszy miesiąc
-  assert.match(html, /<h2>Przychody <span class="ile">sprzedaż · 2 faktury/);
-  assert.match(html, /<h2>Koszty <span class="ile">zakupy · 1 faktura/);
+  assert.match(html, /<h2 id="t-przychody">Przychody <span class="ile">sprzedaż · 2 faktury/);
+  assert.match(html, /<h2 id="t-koszty">Koszty <span class="ile">zakupy · 1 faktura/);
   assert.ok(html.includes(`${MY.nip}-${biez.replace('-', '')}01-0100000000AA-01`));
   assert.match(html, /<th class="n">Netto<\/th><\/tr>/);
   assert.doesNotMatch(html, /<th class="n">Brutto/);
@@ -68,7 +68,7 @@ test('strona: dwie tabele z numerami KSeF, sumy, wynik, nawigacja miesięcy', ()
   // pieniądze: nic nie odhaczone → wszystko „czekamy” / „do wydania”, zysk obecny 0, oczekiwany 734,50
   assert.match(html, /<small>Przychody netto<\/small><div class="v">1 234,50 zł<\/div><div class="rw"><span>✓ otrzymano <small>\(0\)<\/small><\/span><b>0,00 zł<\/b><\/div><div class="rw"><span>⏳ czekamy <small>\(2\)<\/small><\/span><b>1 234,50 zł<\/b>/);
   assert.match(html, /⏳ do wydania <small>\(1\)<\/small><\/span><b>500,00 zł<\/b>/);
-  assert.match(html, /obecny <small>\(otrzymano − wydano\)<\/small><\/span><b>0,00 zł<\/b>/);
+  assert.match(html, /obecny <small>\(otrzymane − zapłacone faktury\)<\/small><\/span><b>0,00 zł<\/b>/);
   assert.match(html, /oczekiwany <small>\(przychody − koszty\)<\/small><\/span><b>734,50 zł<\/b>/);
   assert.match(html, new RegExp(`href="\\?m=${poprz}"`)); // strzałka do poprzedniego miesiąca
   assert.match(html, /<span class="x">›<\/span>/); // następnego brak
@@ -216,7 +216,8 @@ test('strona: termin płatności, sortowanie, konto w tabeli kosztów, linki PDF
   d.przychody[1].platnosc = czytajPlatnosc(xmlFaktury(surowe.find((f) => f.invoiceNumber === d.przychody[1].numer), { termin: `${biez}-10` }));
 
   const html = stronaFaktur(s, { token: 'T' });
-  assert.match(html, /<th>Data wyst\.<\/th><th>Termin<\/th>/);
+  // nagłówki „Data wyst.” / „Termin” sortują (z kotwicą tabeli), aktywny ze strzałką
+  assert.match(html, /<th><a class="so on" href="\?token=T#t-przychody" title="Sortuj: data wystawienia">Data wyst\. ▾<\/a><\/th><th><a class="so" href="\?s=termin&amp;token=T#t-przychody" title="Sortuj: termin płatności">Termin<\/a><\/th>/);
   assert.match(html, /<div class="sort">Sortuj: <b>data wystawienia<\/b><a href="\?m=\d{4}-\d{2}&amp;s=termin&amp;token=T">termin płatności<\/a>/);
   // tabela kosztów: konto pod sprzedawcą z „kopiuj”
   assert.match(html, /<span class="konto"><span class="cv nr">61 1090 1014 0000 0712 1981 2874<\/span><button type="button" class="kp" data-c="61109010140000071219812874"/);
@@ -230,30 +231,34 @@ test('strona: termin płatności, sortowanie, konto w tabeli kosztów, linki PDF
   assert.doesNotMatch(html, /Kapitał zakładowy/); // stopka bez kwoty płatności nie trafia do uwag
 
   // sortowanie: wg daty wystawienia FV/1 (01) przed FV/2 (02); wg terminu FV/2 (termin 10) przed FV/1 (28)
-  const kolejnosc = (h) => [...h.matchAll(/<td data-l="Faktura">(FV\/\d)/g)].map((m) => m[1]);
+  const kolejnosc = (h) => [...h.slice(h.indexOf('id="t-przychody"')).matchAll(/<td data-l="Faktura">(FV\/\d)/g)].map((m) => m[1]);
   assert.deepEqual(kolejnosc(html), ['FV/1', 'FV/2']);
   assert.deepEqual(kolejnosc(stronaFaktur(s, { sort: 'termin' })), ['FV/2', 'FV/1']);
 });
 
-test('strona: odhaczenie „zapłacona” – ☐/☑ w tabeli, przycisk w karcie, zapłacona wg faktury na stałe', () => {
+test('strona: odhaczenie „zapłacona” – kółko w tabeli, przycisk w karcie, zapłacona wg faktury na stałe', () => {
   const { biez, stan: s } = stan('netto');
   const [hm] = s.miesiace[biez].koszty;
   let html = stronaFaktur(s, {});
   assert.ok(html.includes(`<input type="hidden" name="ksef" value="${hm.ksef}"><input type="hidden" name="wartosc" value="1"><button type="submit" class="zb"`));
-  assert.match(html, /☐ Odhacz: zapłacona/);
+  assert.match(html, /<button type="submit" class="pzb"[^>]*><span class="ik"><\/span>Oznacz jako zapłaconą<\/button>/);
+  assert.doesNotMatch(html, /[☐☑]/);
   s.zaplacone = { [hm.ksef]: { czas: new Date().toISOString() } };
   html = stronaFaktur(s, {});
   assert.ok(html.includes(`<tr id="k-${hm.ksef}" class="zap">`));
   assert.ok(html.includes(`name="wartosc" value="0"><button type="submit" class="zb on"`));
-  assert.match(html, /<button type="submit" class="pzb on"[^>]*>☑ Zapłacona<\/button>/);
+  assert.match(html, /<button type="submit" class="pzb on"[^>]*><span class="ik"><\/span>Zapłacona<span class="cf">· cofnij<\/span><\/button>/);
   assert.match(html, /<span class="beacon bc-zap">✓ zapłacona<\/span>/);
   assert.match(html, /wszystko zapłacone/);
-  assert.match(html, /<div class="kreska">Zapłacone · 1 faktura<\/div>/); // zapłacone pod kreską
+  // zapłacone: karty zwinięte pod przyciskiem, w tabeli – pod paskiem „Zapłacone”
+  assert.match(html, /<details class="kreska-d"><summary class="kreska"><span class="kb"><span class="zw-p">▸<\/span><span class="pk-p">Pokaż zapłacone<\/span><span class="pk-u">Ukryj zapłacone<\/span><small>· 1 faktura · 615,00 zł<\/small>/);
+  assert.match(html, /<tr class="zw-t"><td colspan="8"><input type="checkbox" class="zw-c" id="zw-koszty"><label for="zw-koszty"><span class="zw-p">▸<\/span>Zapłacone · 1 faktura · 500,00 zł/);
+  assert.ok(html.indexOf(`<tbody class="zw"><tr id="k-${hm.ksef}" class="zap">`) > 0);
   // zapłacona według XML – bez przycisku
   s.zaplacone = {};
   hm.platnosc = { zaplacono: true, dataZaplaty: '2026-11-03', konta: [], kontaFaktora: [], uwagi: [] };
   html = stronaFaktur(s, {});
-  assert.match(html, /<span class="zb" title="zapłacona – według faktury \(03\.11\.2026\)">☑<\/span>/);
+  assert.match(html, /<span class="zb on" title="zapłacona – według faktury \(03\.11\.2026\)"><span class="ik"><\/span><\/span>/);
 });
 
 test('trasy: PDF (podgląd) i XML z cache węzła, odhaczanie POST – sesja, token, inne pochodzenie', async () => {
@@ -407,4 +412,29 @@ test('stopka: logo i link dobry.doctor, ORCID – na stronie faktur, logowania i
     assert.ok(html.includes(st));
     assert.ok(html.indexOf(st) > html.lastIndexOf('</div>'));
   }
+});
+
+test('strona: nieotrzymane przychody z poprzednich miesięcy na samej górze, do odhaczenia; znikają po odhaczeniu', () => {
+  const { biez, poprz, stan: s } = stan('brutto');
+  const stary = s.miesiace[poprz].przychody[0];
+  let html = stronaFaktur(s, {});
+  const gora = html.indexOf('<section class="zal" id="zalegle">');
+  assert.ok(gora > 0 && gora < html.indexOf('<div class="mies">'), 'sekcja nad nawigacją miesięcy');
+  assert.match(html, /⏳ Nieotrzymane z poprzednich miesięcy <span class="ile">1 faktura · 2 160,00 zł brutto<\/span>/);
+  assert.ok(html.slice(gora).includes(`<tr id="k-${stary.ksef}">`));
+  // w poprzednim miesiącu – bez sekcji (nic wcześniejszego)
+  assert.doesNotMatch(stronaFaktur(s, { miesiac: poprz }), /id="zalegle"/);
+  // po odhaczeniu „otrzymana” – nagłówek do podmiany w miejscu, kafle bieżącego miesiąca (nie poprzedniego)
+  s.zaplacone = { [stary.ksef]: { czas: new Date().toISOString() } };
+  const fr = fragmentyPoOdhaczeniu(s, stary, {});
+  assert.equal(fr.zalegleIle, 'wszystko otrzymane ✓');
+  assert.equal(fr.kafle, fragmentyPoOdhaczeniu(s, s.miesiace[biez].przychody[0], {}).kafle);
+  assert.equal(fr.przelewyIle, '');
+  html = stronaFaktur(s, {});
+  assert.doesNotMatch(html, /id="zalegle"/);
+  // otrzymane w tabeli miesiąca – zwinięte pod paskiem „Otrzymane”
+  s.zaplacone = { [s.miesiace[biez].przychody[0].ksef]: { czas: new Date().toISOString() } };
+  html = stronaFaktur(s, {});
+  assert.match(html, /<label for="zw-przychody"><span class="zw-p">▸<\/span>Otrzymane · 1 faktura · 1 080,00 zł<span class="zw-h">pokaż<\/span><\/label>/);
+  assert.match(html, /<th title="otrzymana"><label for="zw-przychody" class="so"/);
 });

@@ -326,7 +326,7 @@
         "type": "global-config",
         "env": [],
         "modules": {
-            "node-red-contrib-afya-ksef": "1.2.0",
+            "node-red-contrib-afya-ksef": "1.2.1",
             "node-red-contrib-afya-week-calendar": "0.3.0"
         }
     }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Faktura operatora: rata za sprzęt w rozliczeniu, stopka „płać wg wizualizacji” – dane zanonimizowane -->
+<Faktura xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza><WariantFormularza>3</WariantFormularza><DataWytworzeniaFa>2026-11-07T03:27:57+01:00</DataWytworzeniaFa><SystemInfo>SYSTEM</SystemInfo></Naglowek>
+<Podmiot1><DaneIdentyfikacyjne><NIP>6666666666</NIP><Nazwa>Operator Przykładowy S.A.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>Przykładowa 1</AdresL1><AdresL2>00-001 Miasto</AdresL2></Adres></Podmiot1>
+<Podmiot2><DaneIdentyfikacyjne><NIP>1111111111</NIP><Nazwa>Przychodnia Przykładowa sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>Przykładowa 9</AdresL1><AdresL2>00-001 Miasto</AdresL2></Adres><NrKlienta>1.00000001</NrKlienta><JST>2</JST><GV>2</GV></Podmiot2>
+<Fa><KodWaluty>PLN</KodWaluty><P_1>2026-11-06</P_1><P_2>26110100000001</P_2><P_13_1>166.54</P_13_1><P_14_1>38.30</P_14_1><P_15>204.84</P_15>
+<Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>2</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie><NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+<RodzajFaktury>VAT</RodzajFaktury>
+<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_6A>2026-12-05</P_6A><P_7>Abonament - Przedpłata</P_7><P_8A>usługa</P_8A><P_8B>1</P_8B><P_9A>162.00</P_9A><P_11>162.00</P_11><P_12>23</P_12></FaWiersz>
+<FaWiersz><NrWierszaFa>2</NrWierszaFa><P_6A>2026-12-05</P_6A><P_7>Ekstra karta eSIM - internet - Przedpłata</P_7><P_8A>usługa</P_8A><P_8B>1</P_8B><P_9A>7.32</P_9A><P_11>7.32</P_11><P_12>23</P_12></FaWiersz>
+<FaWiersz><NrWierszaFa>3</NrWierszaFa><P_6A>2026-11-05</P_6A><P_7>Wykonane w kraju</P_7><P_8A>usługa</P_8A><P_8B>1</P_8B><P_9A>7.22</P_9A><P_11>7.22</P_11><P_12>23</P_12></FaWiersz>
+<FaWiersz><NrWierszaFa>4</NrWierszaFa><P_6A>2026-12-05</P_6A><P_7>Rabat za e-fakturę</P_7><P_8A>usługa</P_8A><P_8B>1</P_8B><P_9A>-10.00</P_9A><P_11>-10.00</P_11><P_12>23</P_12></FaWiersz>
+<Rozliczenie><Obciazenia><Kwota>376.38</Kwota><Powod>Rata nr 12 z 36 za sprzęt - faktura nr 900000001</Powod></Obciazenia><SumaObciazen>376.38</SumaObciazen><DoZaplaty>581.22</DoZaplaty></Rozliczenie>
+<Platnosc><TerminPlatnosci><Termin>2026-11-20</Termin></TerminPlatnosci><RachunekBankowy><NrRB>11222233334444555566667777</NrRB></RachunekBankowy></Platnosc>
+</Fa>
+<Stopka><Informacje><StopkaFaktury>Uwaga! Informacje o saldzie z uwzględnieniem rozliczenia poprzednich okresów są zaprezentowane na wizualizacji faktury. Należy dokonać płatności zgodnie z kwotą na obrazie faktury.</StopkaFaktury></Informacje><Rejestry><KRS>0000000000</KRS><REGON>000000000</REGON></Rejestry></Stopka>
+</Faktura>

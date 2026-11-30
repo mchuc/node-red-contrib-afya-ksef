@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Faktura leasingowa: odsetki (zw) na fakturze, rata kapitałowa w rozliczeniu – dane zanonimizowane --> <Faktura xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"   >
+    <Naglowek>
+      <KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>      <WariantFormularza>3</WariantFormularza>      <DataWytworzeniaFa>2026-11-02T12:38:07Z</DataWytworzeniaFa>      <SystemInfo>LEO</SystemInfo>    </Naglowek>
+    <Podmiot1>
+      <DaneIdentyfikacyjne>
+        <NIP>3333333333</NIP>        <Nazwa>Leasing Przykładowy S.A.</Nazwa>      </DaneIdentyfikacyjne>
+      <Adres>
+        <KodKraju>PL</KodKraju>        <AdresL1>ul. Przykładowa 6</AdresL1>        <AdresL2>00-001 Miasto</AdresL2>      </Adres>
+      <StatusInfoPodatnika>2</StatusInfoPodatnika>    </Podmiot1>
+    <Podmiot2>
+      <DaneIdentyfikacyjne>
+        <NIP>1111111111</NIP>        <Nazwa>Przychodnia Przykładowa sp. z o.o.</Nazwa>      </DaneIdentyfikacyjne>
+      <Adres>
+        <KodKraju>PL</KodKraju>        <AdresL1>ul. Przykładowa 9</AdresL1>        <AdresL2>00-001 Miasto</AdresL2>      </Adres>
+      <NrKlienta>000001</NrKlienta>      <JST>2</JST>      <GV>2</GV>    </Podmiot2>
+    <Fa>
+      <KodWaluty>PLN</KodWaluty>      <P_1>2026-11-02</P_1>      <P_1M>Miasto</P_1M>      <P_2>100001/11/2026/17</P_2>      <P_6>2026-11-15</P_6>      <P_13_7>90.08</P_13_7>      <P_15>90.08</P_15>      <Adnotacje>
+        <P_16>2</P_16>        <P_17>2</P_17>        <P_18>2</P_18>        <P_18A>2</P_18A>        <Zwolnienie>
+          <P_19>1</P_19>          <P_19A>art.43 ust.1 pkt 38 ustawy z dnia 11.03.2004 o podatku od towarów i usług. D.U.04.54.535</P_19A>        </Zwolnienie>
+        <NoweSrodkiTransportu>
+          <P_22N>1</P_22N>        </NoweSrodkiTransportu>
+        <P_23>2</P_23>        <PMarzy>
+          <P_PMarzyN>1</P_PMarzyN>        </PMarzy>
+      </Adnotacje>
+      <RodzajFaktury>VAT</RodzajFaktury>      <DodatkowyOpis>
+        <Klucz>Numer umowy</Klucz>        <Wartosc>1000001/P</Wartosc>      </DodatkowyOpis>
+      <FaWiersz>
+        <NrWierszaFa>1</NrWierszaFa>        <UU_ID>50000000000W001</UU_ID>        <P_7>Rata odsetkowa nr 57 do umowy nr 1000001/P</P_7>        <P_8A>szt.</P_8A>        <P_8B>1</P_8B>        <P_9A>90.08</P_9A>        <P_11>90.08</P_11>        <P_12> zw</P_12>      </FaWiersz>
+      <Rozliczenie>
+        <Obciazenia>
+          <Kwota>3221.52</Kwota>          <Powod>Rata kapitałowa  nr 57 do umowy nr 1000001/P - kwota w PLN</Powod>        </Obciazenia>
+        <SumaObciazen>3221.52</SumaObciazen>        <DoZaplaty>3311.6</DoZaplaty>      </Rozliczenie>
+      <Platnosc>
+        <TerminPlatnosci>
+          <Termin>2026-11-15</Termin>        </TerminPlatnosci>
+        <FormaPlatnosci>6</FormaPlatnosci>        <RachunekBankowy>
+          <NrRB>52444455556666777788889999</NrRB>          <NazwaBanku>Bank Przykładowy S.A.</NazwaBanku>          <OpisRachunku>Konto PLN do wpłaty kwoty brutto (3 311,60)</OpisRachunku>        </RachunekBankowy>
+      </Platnosc>
+    </Fa>
+    <Stopka>
+      <Informacje>
+        <StopkaFaktury>art.43 ust.1 pkt 38 ustawy z dnia 11.03.2004 o podatku od towarów i usług. D.U.04.54.535&#xA;Uwaga! Prosimy w tytule przelewu podać nr faktury: 100001/11/2026/17 i dokonać zapłaty na wyżej wskazane konto.&#xA;Inny tytuł wpłaty i nr konta mogą spowodować nieprawidłowe rozliczenie Państwa zobowiązań.&#xA;Konto wskazane do zapłaty jest rachunkiem cesyjnym banku (do obsługi nabytej wierzytelności) i dlatego nie jest widoczne na "Białej Liście".&#xA;Szczegóły na www.leasing.example w zakładce "Obsługa Klienta".</StopkaFaktury>      </Informacje>
+      <Informacje>
+        <StopkaFaktury>Kapitał zakładowy 1.000.000,00 zł, opłacony w całości</StopkaFaktury>      </Informacje>
+      <Rejestry>
+        <KRS>0000000000</KRS>        <REGON>000000000</REGON>        <BDO>000000000</BDO>      </Rejestry>
+    </Stopka>
+  </Faktura>

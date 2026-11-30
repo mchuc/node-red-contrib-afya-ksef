@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Faktura operatora: rata za zestaw w rozliczeniu bez SumaObciazen – dane zanonimizowane -->
+<Faktura xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:etd="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/" xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek><KodFormularza wersjaSchemy="1-0E" kodSystemowy="FA (3)">FA</KodFormularza><WariantFormularza>3</WariantFormularza><DataWytworzeniaFa>2026-11-21T18:07:52Z</DataWytworzeniaFa><SystemInfo>SYSTEM</SystemInfo></Naglowek>
+<Podmiot1><DaneIdentyfikacyjne><NIP>7777777777</NIP><Nazwa>Sieć Komórkowa Przykład sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>Przykładowa 4, 00-001 Miasto</AdresL1></Adres></Podmiot1>
+<Podmiot2><DaneIdentyfikacyjne><NIP>1111111111</NIP><Nazwa>Przychodnia Przykładowa sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>Przykładowa 9, 00-001 Miasto</AdresL1></Adres><NrKlienta>10000001</NrKlienta><JST>2</JST><GV>2</GV></Podmiot2>
+<Fa><KodWaluty>PLN</KodWaluty><P_1>2026-11-23</P_1><P_2>2611200000001</P_2><OkresFa><P_6_Od>2026-10-21</P_6_Od><P_6_Do>2026-11-20</P_6_Do></OkresFa><P_13_1>263.26</P_13_1><P_14_1>60.55</P_14_1><P_15>323.81</P_15>
+<Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>2</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie><NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+<RodzajFaktury>VAT</RodzajFaktury>
+<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Abonament</P_7><P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>286.000000</P_9A><P_11>286.00</P_11><P_12>23</P_12></FaWiersz>
+<FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Inne usługi</P_7><P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>16.260000</P_9A><P_11>16.26</P_11><P_12>23</P_12></FaWiersz>
+<FaWiersz><NrWierszaFa>3</NrWierszaFa><P_7>Rabaty</P_7><P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>0.00</P_9A><P_10>39.000000</P_10><P_11>-39.00</P_11><P_12>23</P_12></FaWiersz>
+<Rozliczenie><Obciazenia><Kwota>241.10</Kwota><Powod>Rata nr 36 za zestaw z f-ry 9000000001</Powod></Obciazenia><DoZaplaty>564.91</DoZaplaty></Rozliczenie>
+<Platnosc><TerminPlatnosci><Termin>2026-12-07</Termin></TerminPlatnosci><RachunekBankowy><NrRB>80333344445555666677778888</NrRB></RachunekBankowy></Platnosc>
+</Fa>
+</Faktura>
