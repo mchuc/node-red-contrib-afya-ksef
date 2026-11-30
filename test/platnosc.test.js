@@ -72,3 +72,48 @@ test('kwota do przelewu: brutto / netto / „do zapłaty”, kopia z kropką alb
   assert.equal(pola.termin, '16.11.2026');
   assert.equal(pola.przelew, '5 068,22 zł');
 });
+
+test('uwagi z faktury: opis dodatkowy, załącznik, stopka; inna kwota tylko przy słowach o płatności', () => {
+  const { inneKwoty } = require('../lib/platnosc');
+  const xml = xmlFaktury(f, { opis: 'Do zapłaty 4 000,00 zł – reszta potrącona z nadpłaty', zalacznik: 'Rata 1: 1 068,22 zł do 15.12.2026' });
+  const p = czytajPlatnosc(xml);
+  assert.deepEqual(
+    p.uwagi.map((u) => [u.skad, u.klucz]),
+    [['opis dodatkowy', 'Uwagi'], ['stopka', ''], ['załącznik', 'Harmonogram']],
+  );
+  assert.deepEqual(p.kwotyWUwagach, [4000, 1068.22]); // kapitał zakładowy ze stopki pominięty
+  const k = { ...F.normalizuj(f, 'koszt'), platnosc: p };
+  assert.deepEqual(inneKwoty(k), [4000, 1068.22]);
+  // kwota zgodna z fakturą nie jest „inna”
+  const zgodna = czytajPlatnosc(xmlFaktury(f, { opis: 'Prosimy o wpłatę 5 068,22 zł' }));
+  assert.deepEqual(inneKwoty({ ...k, platnosc: zgodna }), []);
+  // SMS ostrzega
+  assert.match(F.polaSms(k, {}).platnosc, /UWAGA: w opisie faktury kwota 4 000,00 zł, 1 068,22 zł$/);
+});
+
+test('podgląd faktury: strony, pozycje, VAT, płatność, uwagi z podświetloną kwotą, załącznik, link weryfikacyjny', () => {
+  const { podgladFaktury } = require('../lib/podglad');
+  const xml = xmlFaktury(f, { termin: '2026-11-16', opis: 'Do zapłaty 4 000,00 zł', zalacznik: 'Rata 1: 1 068,22 zł' });
+  const html = podgladFaktury(xml, { ksef: 'K1', srodowisko: 'test' });
+  assert.match(html, /<h1>Faktura VAT nr HM\/77\/2026<\/h1>/);
+  assert.match(html, /Sprzedawca[\s\S]*Hurtownia Medyczna Sp\. z o\.o\.[\s\S]*NIP 3225081610/);
+  assert.match(html, /Rękawiczki nitrylowe &amp; maseczki/);
+  assert.match(html, /Należność ogółem<\/td><td class="n" colspan="2">5 068,22 zł/);
+  assert.match(html, /Konto: <b class="ks">61 1090 1014 0000 0712 1981 2874<\/b>/);
+  assert.match(html, /Termin płatności: <b>16\.11\.2026<\/b>/);
+  assert.match(html, /<dd>Do zapłaty <mark>4 000,00<\/mark> zł<\/dd>/);
+  assert.match(html, /<h2>Załącznik<\/h2>[\s\S]*Harmonogram[\s\S]*<mark>1 068,22<\/mark>/);
+  const skrot = require('crypto').createHash('sha256').update(Buffer.from(xml, 'utf8')).digest('base64url');
+  assert.ok(html.includes(`https://qr-test.ksef.mf.gov.pl/invoice/3225081610/02-11-2026/${skrot}`));
+  assert.doesNotMatch(html, /<script/);
+
+  const wzor = podgladFaktury(fs.readFileSync(path.join(__dirname, 'fixtures', 'fa3-wzor.xml'), 'utf8'), {});
+  assert.match(wzor, /Faktura VAT nr/);
+  assert.match(wzor, /73 1111 1111 1111 1111 1111 1111/);
+  assert.match(podgladFaktury('<x/>'), /Podgląd obsługuje faktury FA\(2\) i FA\(3\)/);
+  // akcyza „w kwocie 0,10 zł” to nie kwota do zapłaty – bez fałszywego alarmu
+  const { inneKwoty } = require('../lib/platnosc');
+  const mf = czytajPlatnosc(fs.readFileSync(path.join(__dirname, 'fixtures', 'fa3-wzor.xml'), 'utf8'));
+  assert.deepEqual(mf.kwotyWUwagach, []);
+  assert.deepEqual(inneKwoty({ netto: 43.6, vat: 10.03, brutto: 53.63, platnosc: mf }), []);
+});

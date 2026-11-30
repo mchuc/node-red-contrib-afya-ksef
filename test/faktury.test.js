@@ -72,3 +72,20 @@ test('SMS: szablon, kwota wg trybu, bez polskich znaków i typografii', () => {
   assert.equal(ascii, 'Przychod 1 234,50 zl netto - Firma Pacjenta S.A., FV FV/1/11, KSeF 5265877635-20261103-0100000000AA-01 "VAT" 03.11.2026 %nieznane%');
   assert.match(ascii, /^[\x20-\x7e]+$/); // sam ASCII → 160 znaków w SMS
 });
+
+test('pieniądze miesiąca: otrzymano / czekamy, wydano / do wydania, zysk operacyjny obecny i oczekiwany', () => {
+  const n = (o) => F.normalizuj(faktura({ sprzedawca: MY, nabywca: PACJENT, data: '2026-11-05', ...o }), o.rodzaj || 'przychod');
+  const p1 = n({ ksef: 'P1', numer: '1', netto: 1000, brutto: 1230 });
+  const p2 = n({ ksef: 'P2', numer: '2', netto: 500, brutto: 615 });
+  const k1 = n({ ksef: 'K1', numer: 'A', netto: 300, brutto: 369, rodzaj: 'koszt' });
+  const k2 = { ...n({ ksef: 'K2', numer: 'B', netto: 100, brutto: 123, rodzaj: 'koszt' }), platnosc: { zaplacono: true } };
+  const d = F.dziennik('2026-11', [p1, p2], [k1, k2]);
+  const r = F.rozliczenieMiesiaca(d, { P1: { czas: 'x' } }).PLN;
+  assert.equal(r.otrzymano.netto, 1000);
+  assert.equal(r.czekamy.netto, 500);
+  assert.equal(r.wydano.netto, 100); // zapłacona według XML
+  assert.equal(r.doWydania.brutto, 369);
+  assert.deepEqual(r.zyskObecny, { netto: 900, vat: 207, brutto: 1107 });
+  assert.deepEqual(r.zyskOczekiwany, { netto: 1100, vat: 253, brutto: 1353 });
+  assert.equal(F.czyZaplacona(k1, {}), false);
+});

@@ -85,7 +85,7 @@ const KONTA = {
 };
 
 /** XML faktury FA(3) z sekcją płatności (jak zwraca GET /invoices/ksef/{numer}). */
-function xmlFaktury(f, { konto, termin, zaplacono = false, mpp = false, faktor = '', forma = 6, prefiks = '' } = {}) {
+function xmlFaktury(f, { konto, termin, zaplacono = false, mpp = false, faktor = '', forma = 6, prefiks = '', opis = '', zalacznik = '' } = {}) {
   const t = (n) => `${prefiks}${n}`;
   const nr = konto === undefined ? KONTA[f.seller.nip] || '' : konto;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -97,6 +97,8 @@ function xmlFaktury(f, { konto, termin, zaplacono = false, mpp = false, faktor =
     <${t('P_15')}>${f.grossAmount}</${t('P_15')}>
     <${t('Adnotacje')}><${t('P_16')}>2</${t('P_16')}><${t('P_18A')}>${mpp ? 1 : 2}</${t('P_18A')}></${t('Adnotacje')}>
     <${t('RodzajFaktury')}>VAT</${t('RodzajFaktury')}>
+    ${opis ? `<${t('DodatkowyOpis')}><${t('Klucz')}>Uwagi</${t('Klucz')}><${t('Wartosc')}>${opis}</${t('Wartosc')}></${t('DodatkowyOpis')}>` : ''}
+    <${t('FaWiersz')}><${t('NrWierszaFa')}>1</${t('NrWierszaFa')}><${t('P_7')}>Rękawiczki nitrylowe &amp; maseczki</${t('P_7')}><${t('P_8A')}>szt.</${t('P_8A')}><${t('P_8B')}>10</${t('P_8B')}><${t('P_9A')}>${(f.netAmount / 10).toFixed(2)}</${t('P_9A')}><${t('P_11')}>${f.netAmount}</${t('P_11')}><${t('P_12')}>23</${t('P_12')}></${t('FaWiersz')}>
     <${t('Platnosc')}>
       ${zaplacono ? `<${t('Zaplacono')}>1</${t('Zaplacono')}><${t('DataZaplaty')}>${f.issueDate}</${t('DataZaplaty')}>` : ''}
       <${t('TerminPlatnosci')}><${t('Termin')}>${termin || f.issueDate}</${t('Termin')}></${t('TerminPlatnosci')}>
@@ -105,6 +107,8 @@ function xmlFaktury(f, { konto, termin, zaplacono = false, mpp = false, faktor =
       ${faktor ? `<${t('RachunekBankowyFaktora')}><${t('NrRB')}>${faktor}</${t('NrRB')}></${t('RachunekBankowyFaktora')}>` : ''}
     </${t('Platnosc')}>
   </${t('Fa')}>
+  <${t('Stopka')}><${t('Informacje')}><${t('StopkaFaktury')}>Kapitał zakładowy 5 000,00 zł</${t('StopkaFaktury')}></${t('Informacje')}></${t('Stopka')}>
+  ${zalacznik ? `<${t('Zalacznik')}><${t('BlokDanych')}><${t('ZNaglowek')}>Harmonogram</${t('ZNaglowek')}><${t('Tekst')}><${t('Akapit')}>${zalacznik}</${t('Akapit')}></${t('Tekst')}></${t('BlokDanych')}></${t('Zalacznik')}>` : ''}
 </${t('Faktura')}>`;
 }
 

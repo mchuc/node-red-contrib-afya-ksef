@@ -15,6 +15,8 @@ const { zarejestrujStrone, normalizujSciezke } = require('./lib/strona');
 const MIESIECY_HISTORII = 13; // tyle miesięcy dziennika trzymamy w pliku stanu (i na stronie)
 const MAKS_XML = 12; // tyle faktur kosztowych (XML → konto do przelewu) pobieramy przy jednym sprawdzeniu
 const PONOW_BLAD_MS = 24 * 3600 * 1000; // nieudane pobranie XML ponawiamy po dobie
+const CACHE_XML_MS = 30 * 24 * 3600 * 1000; // pobrane XML faktur trzymamy na dysku przez 30 dni
+const NUMER_KSEF = /^[0-9A-Za-z-]{20,64}$/;
 
 function wczytajStan(plik) {
   try {
@@ -56,7 +58,13 @@ module.exports = function (RED) {
     const szablonP = (config.szablonPrzychody || F.DOMYSLNY_SZABLON_PRZYCHODU) + doklejka;
     const szablonK = (config.szablonKoszty || F.DOMYSLNY_SZABLON_KOSZTU) + doklejka;
     // Widziane faktury i dziennik miesięcy – przetrwają restart Node-RED (bez duplikatów SMS)
-    const plikStanu = path.join(RED.settings.userDir || process.cwd(), 'afya-ksef', `${node.id}.json`);
+    const katalog = path.join(RED.settings.userDir || process.cwd(), 'afya-ksef');
+    const plikStanu = path.join(katalog, `${node.id}.json`);
+    // „Zapłacona” zaznaczane na stronie – osobny plik, żeby sprawdzenie KSeF go nie nadpisało
+    const plikZaplaconych = path.join(katalog, `${node.id}-zaplacone.json`);
+    // XML faktur – cache na 30 dni (podgląd / PDF / pobieranie bez pytania KSeF)
+    const katalogXml = path.join(katalog, `${node.id}-xml`);
+    const plikXml = (ksef) => path.join(katalogXml, `${ksef}.xml`);
     const zakres = config.scope === 'flow' ? 'flow' : 'global';
     const { key: zmienna, store: magazyn } = RED.util.parseContextStore(String(config.variableName || '').trim());
     let trwa = false;
@@ -75,10 +83,59 @@ module.exports = function (RED) {
       przelewy,
       trybPrzelewu,
       separator,
+      metoda,
       czas: zapisany.nip === nip ? zapisany.aktualizacja || null : null,
       blad: null,
       czasBledu: null,
+      zaplacone: wczytajStan(plikZaplaconych) || {},
     };
+
+    /** XML z cache (młodszy niż 30 dni) albo null. */
+    function xmlZCache(ksef) {
+      try {
+        const st = fs.statSync(plikXml(ksef));
+        if (Date.now() - st.mtimeMs > CACHE_XML_MS) return null;
+        return fs.readFileSync(plikXml(ksef), 'utf8');
+      } catch (_) {
+        return null;
+      }
+    }
+    function zapiszXml(ksef, xml) {
+      try {
+        fs.mkdirSync(katalogXml, { recursive: true });
+        fs.writeFileSync(plikXml(ksef), xml);
+      } catch (err) {
+        node.warn(`Cannot cache invoice XML: ${err.message}`);
+      }
+    }
+    function sprzatnijXml() {
+      try {
+        for (const plik of fs.readdirSync(katalogXml)) {
+          const pelna = path.join(katalogXml, plik);
+          if (Date.now() - fs.statSync(pelna).mtimeMs > CACHE_XML_MS) fs.rmSync(pelna, { force: true });
+        }
+      } catch (_) {
+        /* brak katalogu – nic do sprzątania */
+      }
+    }
+    /** XML faktury: z cache, a gdy go nie ma – z KSeF (i do cache). */
+    async function xmlFaktury(ksef) {
+      if (!NUMER_KSEF.test(String(ksef))) throw new Error('nieprawidłowy numer KSeF');
+      const zCache = xmlZCache(ksef);
+      if (zCache) return { xml: zCache, zCache: true };
+      const xml = await dajKlienta().pobierzFakture(ksef);
+      zapiszXml(ksef, xml);
+      return { xml, zCache: false };
+    }
+    /** Zaznaczenie / odznaczenie „zapłacona” ze strony. */
+    function oznaczZaplacona(ksef, zaplacona) {
+      if (!NUMER_KSEF.test(String(ksef))) throw new Error('nieprawidłowy numer KSeF');
+      const z = { ...ostatni.zaplacone };
+      if (zaplacona) z[ksef] = { czas: new Date().toISOString() };
+      else delete z[ksef];
+      zapiszStan(plikZaplaconych, z);
+      ostatni.zaplacone = z;
+    }
 
     if (!poprawnyNip(nip)) node.status({ fill: 'red', shape: 'ring', text: 'set the company NIP' });
 
@@ -95,6 +152,8 @@ module.exports = function (RED) {
           tytul: String(config.tytulStrony || '').trim(),
           nazwa: config.name || '',
           stan: () => ostatni,
+          xml: xmlFaktury,
+          oznacz: oznaczZaplacona,
         });
         if (poprawnyNip(nip)) node.status({ fill: 'grey', shape: 'ring', text: `page ${sciezka}` });
         if (!hasloStrony && !tokenStrony) node.warn(`Page ${sciezka} is off until a page password or token is set`);
@@ -187,18 +246,37 @@ module.exports = function (RED) {
             .slice(0, MAKS_XML);
           for (const f of doPobrania) {
             try {
-              platnosci[f.ksef] = { ...czytajPlatnosc(await k.pobierzFakture(f.ksef)), pobrano: czas };
+              const xml = xmlZCache(f.ksef) || (await k.pobierzFakture(f.ksef));
+              zapiszXml(f.ksef, xml);
+              platnosci[f.ksef] = { ...czytajPlatnosc(xml), pobrano: czas };
               pobranoFaktur++;
             } catch (err) {
               if (err.status === 429) break; // reszta przy następnym sprawdzeniu
               platnosci[f.ksef] = { blad: err.message, pobrano: czas };
             }
           }
-          wszystkie.forEach((f) => {
-            const p = platnosci[f.ksef];
-            if (f.rodzaj === 'koszt' && p) f.platnosc = p.blad ? { blad: p.blad } : p;
-          });
         }
+        // sprzedaż: termin i konto tylko z XML, który już jest w cache (np. po otwarciu podglądu) – bez pobierania
+        wszystkie
+          .filter((f) => f.rodzaj === 'przychod' && !platnosci[f.ksef])
+          .forEach((f) => {
+            const xml = xmlZCache(f.ksef);
+            if (!xml) return;
+            try {
+              platnosci[f.ksef] = { ...czytajPlatnosc(xml), pobrano: czas };
+            } catch (_) {
+              /* nieczytelny XML – pomijamy */
+            }
+          });
+        const zaplacone = wczytajStan(plikZaplaconych) || {};
+        ostatni.zaplacone = zaplacone;
+        wszystkie.forEach((f) => {
+          const p = platnosci[f.ksef];
+          if (p && (przelewy || f.rodzaj === 'przychod')) f.platnosc = p.blad ? { blad: p.blad } : p;
+          f.zaplacona = !!(zaplacone[f.ksef] || (f.platnosc && f.platnosc.zaplacono));
+          if (zaplacone[f.ksef]) f.oznaczonaZaplacona = zaplacone[f.ksef].czas;
+        });
+        sprzatnijXml();
 
         // Dziennik: sprawdzone miesiące od nowa, starsze zostają (do 13 miesięcy wstecz)
         const miesiace = zgodny && stan.typDaty === typDaty ? { ...(stan.miesiace || {}) } : {};
@@ -254,6 +332,7 @@ module.exports = function (RED) {
           przychody: d.przychody,
           koszty: d.koszty,
           sumy: d.sumy,
+          rozliczenie: F.rozliczenieMiesiaca(d, zaplacone),
           miesiace: Object.fromEntries(doSprawdzenia.map((m) => [m, miesiace[m]])),
           zapytan,
           pobranoFaktur,

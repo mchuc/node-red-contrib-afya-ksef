@@ -70,9 +70,9 @@ A `.p12` / `.pfx` file has to be split first:
 | Variable | Optional: the last `msg.payload` also in a **global** or **flow** context variable. |
 
 Placeholders: `%kwota%` `%netto%` `%vat%` `%brutto%` `%kontrahent%` `%nip%` `%numer%` `%ksef%` `%data%` `%typ%`
-`%waluta%` `%miesiac%` `%suma%` `%firma%`, and for purchase invoices `%przelew%` (transfer amount) `%konto%` `%termin%`.
+`%waluta%` `%miesiac%` `%suma%` `%firma%`, and for purchase invoices `%platnosc%` (account, due date, ⚠ different amount in the notes) `%przelew%` (transfer amount) `%konto%` `%termin%`.
 
-Defaults: `Przychód %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%` and `Koszt %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%`.
+Defaults: `Przychód %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%` and `Koszt %kwota% – %kontrahent%, FV %numer%, %platnosc%, KSeF %ksef%`.
 
 ### KSeF limits
 
@@ -86,9 +86,21 @@ per check, new invoices first, and every invoice only once.
 
 With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under `httpNodeRoot`):
 
-* company and NIP, tiles **revenue / costs / result** for the month (net, gross or both),
-* two tables like a journal – **Przychody** (sales) and **Koszty** (purchases): date, invoice number,
-  counterparty with NIP, **KSeF number** with a *kopiuj* (copy) button, amounts and a total row,
+* a big status bar: **when KSeF was checked** and **whether the login worked** (green), the error (red) or a warning
+  after 3 hours without a check – so you know the system works,
+* company and NIP, tiles: **revenue** (received / waiting for), **costs** (paid / to pay) and **operating profit** –
+  current (received − paid) and expected (all revenue − all costs), net, gross or both,
+* two tables like a journal – **Przychody** (sales) and **Koszty** (purchases): issue date, **due date**,
+  invoice number, counterparty with NIP (purchases: also the **bank account** with *kopiuj*), **KSeF number** with
+  a *kopiuj* (copy) button, amounts and a total row; **sort by issue date or by due date**,
+* **☐ / ☑** in every row – costs: *paid*, revenue: *received*; tick it on the page, it is saved in Node-RED (separate
+  file, survives restarts); invoices marked as paid in their XML are ticked for good. Paid transfer cards move below a
+  line, so only the unpaid ones stay on top,
+* **PDF** and **XML** for every invoice: *PDF* opens a readable invoice (parties, items, VAT summary, settlement,
+  payment, notes, attachment, KSeF verification link) with *Save PDF / print*; amounts in payment notes are
+  highlighted. *XML* shows / downloads the KSeF file. Downloaded XML is **cached for 30 days**,
+* **⚠ different amount in the notes** – when a note on the invoice (additional description, payment description,
+  attachment) mentions an amount to pay that is not the invoice amount, the row and the transfer card warn you,
 * **Do przelewu** under the costs: recipient, **bank account**, **amount**, **title** (invoice number), each with a
   *kopiuj* button; due date (overdue in red), paid invoices dimmed, split payment (MPP) with the VAT amount,
   factor account, payment link; a wrong account checksum is flagged,
@@ -112,10 +124,13 @@ Put the page behind HTTPS / VPN when it is reachable from the internet – it sh
 | `tekstPrzychody`, `tekstKoszty`, `tekst` | ready SMS texts; empty when nothing is new |
 | `przychody`, `koszty` | this month's journal: `ksef` (KSeF number), `numer` (invoice number), `data`, `otrzymana`, `kontrahent`, `nipKontrahenta`, `netto`, `vat`, `brutto`, `vatPln`, `waluta`, `typ`, `korekta`, `miesiac`; costs also `platnosc` (`konta`, `termin`, `forma`, `zaplacono`, `mpp`, …) |
 | `sumy` | `{ przychody: { PLN: { ile, netto, vat, brutto } }, koszty: {…}, wynik: {…} }` |
+| `rozliczenie` | per currency: `otrzymano`, `czekamy`, `wydano`, `doWydania`, `zyskObecny`, `zyskOczekiwany` (`{ netto, vat, brutto }`) |
 | `miesiace` | the checked months with their journals and totals |
 | `firma`, `nip`, `miesiac`, `srodowisko`, `kwoty`, `typDaty` | context of the check |
 | `pierwszyOdczyt` | `true` on the very first check – invoices are only remembered |
 | `zapytan`, `pobranoFaktur` | KSeF queries made, invoice XML files downloaded |
+| `koszty[].zaplacona`, `oznaczonaZaplacona` | paid (from the XML or ticked on the page) and when it was ticked |
+| `koszty[].platnosc.uwagi`, `kwotyWUwagach` | notes from the invoice and the amounts mentioned in payment notes |
 | `certyfikat` | with certificate login: subject, validity, fingerprint |
 
 ### SMS test
@@ -181,7 +196,7 @@ Token, certyfikat, klucz i hasła są zapisywane jako dane uwierzytelniające No
   albo z przecinkiem `1518,44`.
 
 Pola w szablonach: `%kwota%` `%netto%` `%vat%` `%brutto%` `%kontrahent%` `%nip%` `%numer%` `%ksef%` `%data%` `%typ%`
-`%waluta%` `%miesiac%` `%suma%` `%firma%`, a dla kosztów także `%przelew%` `%konto%` `%termin%`.
+`%waluta%` `%miesiac%` `%suma%` `%firma%`, a dla kosztów także `%platnosc%` (konto, termin, ⚠ inna kwota w opisie) `%przelew%` `%konto%` `%termin%`.
 
 ### Limity KSeF
 
@@ -191,11 +206,22 @@ XML faktur (dane do przelewu): najwyżej 12 przy jednym sprawdzeniu, każda fakt
 
 ### Strona z fakturami
 
-`http://<node-red>:1880/afya/ksef` – kafle *przychody / koszty / wynik*, tabele **Przychody** i **Koszty**
-(data, numer faktury, kontrahent z NIP-em, **numer KSeF z przyciskiem kopiuj**, kwoty, wiersz „Razem”) i pod nimi
-**Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł** – wszystko z przyciskiem *kopiuj*; termin (po terminie na
+`http://<node-red>:1880/afya/ksef` – duży pasek **kiedy sprawdzono KSeF i czy logowanie się udało** (zielony / czerwony,
+ostrzeżenie po 3 godz. bez sprawdzenia), kafle **przychody** (otrzymano / czekamy), **koszty** (wydano / do wydania)
+i **zysk operacyjny** – obecny (otrzymano − wydano) i oczekiwany (przychody − koszty), tabele **Przychody** i **Koszty**
+(data wystawienia, **termin płatności**, numer faktury z linkami **PDF** i **XML**, kontrahent z NIP-em – w kosztach
+też **konto z przyciskiem kopiuj** – **numer KSeF z przyciskiem kopiuj**, kwoty, wiersz „Razem”), **sortowanie po dacie
+wystawienia albo terminie płatności**, **odhaczanie ☐/☑** – koszty „zapłacona”, przychody „otrzymana” (zapisywane
+w Node-RED) i pod nimi
+**Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** (także „tytuł + nr KSeF”) – wszystko z przyciskiem
+*kopiuj*; zapłacone zjeżdżają pod kreskę; termin (po terminie na
 czerwono), zapłacone wyszarzone, split payment z kwotą VAT, konto faktora. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
+
+**PDF** otwiera czytelną fakturę (strony, pozycje, VAT, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny
+KSeF) z przyciskiem *Zapisz PDF / drukuj*; kwoty w uwagach o płatności są podświetlone, a gdy w opisie jest **inna kwota
+niż na fakturze** – ostrzeżenie ⚠ w tabeli, w karcie przelewu i w SMS-ie. **XML** pokazuje / pobiera plik z KSeF.
+Pobrany XML jest trzymany **30 dni** (`~/.node-red/afya-ksef/<id-węzła>-xml/`), potem pobierany od nowa.
 
 Dostęp jak w Librusie: **hasło** (logowanie na 30 dni) i/lub **token** w linku `?token=…`; bez nich strona jest
 wyłączona, 10 błędnych prób w 15 minut blokuje adres na chwilę. Wystawiając stronę do internetu – tylko przez HTTPS / VPN.

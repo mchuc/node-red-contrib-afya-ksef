@@ -103,7 +103,10 @@ test('węzeł: pierwszy odczyt cichy, potem tylko nowe faktury; teksty przychod�
   p = msg.payload;
   assert.deepEqual(p.nowe.map((f) => f.numer).sort(), [`FV/3/${biez}`, 'HM/80/2026']);
   assert.equal(p.tekstPrzychody, `Przychód 50,00 zł netto – ${PACJENT.nazwa}, FV FV/3/${biez}, KSeF ${MY.nip}-${biez.replace('-', '')}20-0100000000GG-07`);
-  assert.equal(p.tekstKoszty, `Koszt 100,00 zł netto – ${DOSTAWCA.nazwa}, FV HM/80/2026, KSeF ${DOSTAWCA.nip}-${biez.replace('-', '')}20-0200000000FF-06`);
+  assert.equal(
+    p.tekstKoszty,
+    `Koszt 100,00 zł netto – ${DOSTAWCA.nazwa}, FV HM/80/2026, konto 61 1090 1014 0000 0712 1981 2874, termin 03.${biez.slice(5)}.${biez.slice(0, 4)}, KSeF ${DOSTAWCA.nip}-${biez.replace('-', '')}20-0200000000FF-06`,
+  );
   assert.equal(p.tekst, `${p.tekstPrzychody}\n${p.tekstKoszty}`);
   assert.match(node.statusy.at(-1).text, /^new: revenue 1, costs 1/);
   assert.equal(p.zapytan, 4);
@@ -132,7 +135,7 @@ test('węzeł: restart nie powoduje powtórki SMS; msg.test; brutto, sumy w SMS,
     p.tekstPrzychody,
     `Przychod 288,44 zl brutto - ${PACJENT.nazwa}, FV FV/2/${biez}, KSeF ${MY.nip}-${biez.replace('-', '')}02-0100000000BB-02 | ${mm}: przychody 1 368,44 zl, koszty 615,00 zl, wynik 753,44 zl brutto`,
   );
-  assert.match(p.tekstKoszty, /^Koszt 615,00 zl brutto - Hurtownia Medyczna Sp\. z o\.o\., FV HM\/77\/2026, KSeF /);
+  assert.match(p.tekstKoszty, /^Koszt 615,00 zl brutto - Hurtownia Medyczna Sp\. z o\.o\., FV HM\/77\/2026, konto 61 1090 1014 0000 0712 1981 2874, termin \d{2}\.\d{2}\.\d{4}, KSeF /);
   assert.match(p.tekst, /^[\x20-\x7e\n]+$/);
 });
 
@@ -263,4 +266,88 @@ test('węzeł: limit przy pobieraniu XML (429) nie psuje sprawdzenia; przelewy w
   p = (await bez.node.wyslij({})).payload;
   assert.equal(p.pobranoFaktur, 0);
   assert.equal(b.stan.pobraneXml.length, 0);
+});
+
+test('węzeł: XML faktur w cache 30 dni (strona nie pyta KSeF drugi raz), sprzątanie starszych, termin sprzedaży z cache', async (t) => {
+  const { biez } = fakturyTestowe();
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node, userDir, RED } = uruchomWezel({
+    config: { strona: true, sciezka: 'afya/ksef' },
+    credentials: { token: 'ksef-token-123', tokenStrony: 'tok' },
+  });
+  await node.wyslij({});
+  const katalogXml = path.join(userDir, 'afya-ksef', 'n1-xml');
+  assert.equal(fs.readdirSync(katalogXml).length, 2); // XML faktur kosztowych zapisane przy sprawdzeniu
+
+  const get = RED.httpNode._router.stack.find((w) => w.route.methods.get).route.stack[0].handle;
+  const otworz = (query) =>
+    new Promise((resolve) => {
+      const res = { kod: 200, naglowki: {}, status(k) { this.kod = k; return this; }, set(n) { Object.assign(this.naglowki, n); return this; }, send(b) { resolve({ status: this.kod, body: String(b), naglowki: this.naglowki }); } };
+      get({ headers: {}, query: { token: 'tok', ...query }, ip: '10.0.0.9', baseUrl: '', path: '/afya/ksef' }, res);
+    });
+
+  // koszt: XML z cache – bez pobierania z KSeF
+  const koszt = a.stan.faktury.find((f) => f.invoiceNumber === 'HM/77/2026').ksefNumber;
+  const ileXml = a.stan.pobraneXml.length;
+  let odp = await otworz({ pdf: koszt });
+  assert.equal(odp.status, 200);
+  assert.match(odp.body, /Faktura VAT nr HM\/77\/2026/);
+  assert.equal(a.stan.pobraneXml.length, ileXml);
+
+  // sprzedaż: pierwszy podgląd pobiera z KSeF i zapisuje, drugi już z cache
+  const sprzedaz = a.stan.faktury.find((f) => f.invoiceNumber === `FV/1/${biez}`);
+  a.stan.xml[sprzedaz.ksefNumber] = xmlFaktury(sprzedaz, { termin: `${biez}-28` });
+  odp = await otworz({ xml: sprzedaz.ksefNumber });
+  assert.match(odp.body, /<P_2>FV\/1\//);
+  await otworz({ pdf: sprzedaz.ksefNumber });
+  assert.equal(a.stan.pobraneXml.filter((k) => k === sprzedaz.ksefNumber).length, 1);
+  // przy następnym sprawdzeniu termin sprzedaży trafia do dziennika (z cache, bez pobierania)
+  const p = (await node.wyslij({})).payload;
+  assert.equal(p.przychody.find((f) => f.ksef === sprzedaz.ksefNumber).platnosc.termin, `${biez}-28`);
+
+  // pliki starsze niż 30 dni są usuwane, nieznane numery odrzucane
+  const stary = path.join(katalogXml, `${koszt}.xml`);
+  const dawno = new Date(Date.now() - 31 * 24 * 3600 * 1000);
+  fs.utimesSync(stary, dawno, dawno);
+  await node.wyslij({});
+  assert.ok(!fs.existsSync(stary)); // dane do przelewu zostają w stanie, sam XML znika po 30 dniach
+  const przed = a.stan.pobraneXml.length;
+  assert.equal((await otworz({ pdf: koszt })).status, 200); // po wygaśnięciu – pobrany z KSeF od nowa
+  assert.equal(a.stan.pobraneXml.length, przed + 1);
+  assert.ok(fs.existsSync(stary));
+  odp = await otworz({ xml: '../../etc/passwd' });
+  assert.equal(odp.status, 404);
+  await new Promise((r) => node.handlers.close(true, r));
+});
+
+test('węzeł: odhaczenie „zapłacona” ze strony – osobny plik, przetrwa sprawdzenie i restart, trafia do payload', async (t) => {
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const opcje = { config: { strona: true, sciezka: 'afya/ksef2' }, credentials: { token: 'ksef-token-123', tokenStrony: 'tok' } };
+  const { node, userDir, RED } = uruchomWezel(opcje);
+  await node.wyslij({});
+  const koszt = a.stan.faktury.find((f) => f.invoiceNumber === 'HM/77/2026').ksefNumber;
+  const post = RED.httpNode._router.stack.find((w) => w.route.methods.post).route.stack[0].handle;
+  const odp = await new Promise((resolve) => {
+    const res = { kod: 200, naglowki: {}, status(k) { this.kod = k; return this; }, set(n) { Object.assign(this.naglowki, n); return this; }, send() { resolve(this); } };
+    post({ headers: {}, query: { token: 'tok' }, body: { akcja: 'zaplacono', ksef: koszt, wartosc: '1' }, ip: '10.0.0.9', baseUrl: '', path: '/afya/ksef2' }, res);
+  });
+  assert.equal(odp.kod, 303);
+  const plik = path.join(userDir, 'afya-ksef', 'n1-zaplacone.json');
+  assert.ok(JSON.parse(fs.readFileSync(plik, 'utf8'))[koszt].czas);
+
+  let p = (await node.wyslij({})).payload;
+  const f = p.koszty.find((x) => x.ksef === koszt);
+  assert.equal(f.zaplacona, true);
+  assert.ok(f.oznaczonaZaplacona);
+  assert.equal(p.rozliczenie.PLN.wydano.netto, 500); // odhaczony koszt liczy się jako wydany
+  assert.equal(p.rozliczenie.PLN.doWydania.netto, 0);
+  assert.ok(JSON.parse(fs.readFileSync(plik, 'utf8'))[koszt]); // sprawdzenie nie nadpisało
+  await new Promise((r) => node.handlers.close(true, r));
+
+  const po = uruchomWezel({ ...opcje, userDir });
+  p = (await po.node.wyslij({})).payload;
+  assert.equal(p.koszty.find((x) => x.ksef === koszt).zaplacona, true);
+  await new Promise((r) => po.node.handlers.close(true, r));
 });

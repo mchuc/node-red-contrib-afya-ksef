@@ -65,7 +65,11 @@ test('strona: dwie tabele z numerami KSeF, sumy, wynik, nawigacja miesięcy', ()
   const nr = `${MY.nip}-${biez.replace('-', '')}01-0100000000AA-01`;
   assert.ok(html.includes(`<span class="ks" title="otrzymana w KSeF`));
   assert.ok(html.includes(`<button type="button" class="kp" data-c="${nr}" title="Kopiuj numer KSeF: ${nr}">kopiuj</button>`));
-  assert.match(html, /<small>Wynik netto<\/small><div class="v">734,50 zł/);
+  // pieniądze: nic nie odhaczone → wszystko „czekamy” / „do wydania”, zysk obecny 0, oczekiwany 734,50
+  assert.match(html, /<small>Przychody netto<\/small><div class="v">1 234,50 zł<\/div><div class="rw"><span>✓ otrzymano <small>\(0\)<\/small><\/span><b>0,00 zł<\/b><\/div><div class="rw"><span>⏳ czekamy <small>\(2\)<\/small><\/span><b>1 234,50 zł<\/b>/);
+  assert.match(html, /⏳ do wydania <small>\(1\)<\/small><\/span><b>500,00 zł<\/b>/);
+  assert.match(html, /obecny <small>\(otrzymano − wydano\)<\/small><\/span><b>0,00 zł<\/b>/);
+  assert.match(html, /oczekiwany <small>\(przychody − koszty\)<\/small><\/span><b>734,50 zł<\/b>/);
   assert.match(html, new RegExp(`href="\\?m=${poprz}"`)); // strzałka do poprzedniego miesiąca
   assert.match(html, /<span class="x">›<\/span>/); // następnego brak
   assert.match(html, new RegExp(`NIP ${PACJENT.nip}`));
@@ -114,13 +118,16 @@ test('strona: sekcja „Do przelewu” – konto, kwota, tytuł do skopiowania; 
   assert.match(html, /<dt>Kwota brutto<\/dt><dd><span class="cv">615,00<\/span> zł<button type="button" class="kp" data-c="615,00"/);
   assert.match(html, /<dt>VAT \(MPP\)<\/dt><dd><span class="cv">115,00<\/span>/);
   assert.match(html, /<dt>Tytuł<\/dt><dd><span class="cv">HM\/77\/2026<\/span><button type="button" class="kp" data-c="HM\/77\/2026"/);
+  // numer KSeF w karcie – osobno i razem z tytułem
+  assert.ok(html.includes(`<dt>Nr KSeF</dt><dd><span class="cv ks">${hm.ksef}</span><button type="button" class="kp" data-c="${hm.ksef}" title="Kopiuj numer KSeF: ${hm.ksef}">kopiuj</button></dd>`));
+  assert.ok(html.includes(`data-c="HM/77/2026 KSeF ${hm.ksef}"`));
   assert.match(html, /<span class="st st-po">po terminie 10.01.2000<\/span>/);
   assert.match(html, /Bank &amp; Spółka S.A./);
 
   hm.platnosc = czytajPlatnosc(xmlFaktury(surowa, { zaplacono: true }));
   const zap = stronaFaktur({ ...s, trybPrzelewu: 'netto', separator: '.' }, {});
   assert.match(zap, /wszystko zapłacone/);
-  assert.match(zap, /<article class="pz zap">/);
+  assert.match(zap, /<article class="pz zap"/);
   assert.match(zap, /<dt>Kwota netto<\/dt><dd><span class="cv">500.00<\/span>/);
 
   delete hm.platnosc;
@@ -136,7 +143,16 @@ test('strona: brak danych i błąd ostatniego sprawdzenia', () => {
   const { stan: s } = stan();
   s.blad = 'KSeF: przekroczony limit zapytań';
   s.czasBledu = new Date(Date.now() + 1000).toISOString();
-  assert.match(stronaFaktur(s, {}), /<div class="warn">Ostatnie sprawdzenie .* nie udało się: KSeF: przekroczony limit zapytań/);
+  assert.match(stronaFaktur(s, {}), /<div class="spr bl"><b>Sprawdzono: [\d.]+, [\d:]+<\/b><span class="st2">✗ sprawdzenie nieudane<\/span><span>KSeF: przekroczony limit zapytań<\/span><span class="sub">ostatnie udane: /);
+  s.blad = 'Logowanie do KSeF nieudane (450): Nieprawidłowy token';
+  assert.match(stronaFaktur(s, {}), /✗ logowanie do KSeF nieudane/);
+  // udane sprawdzenie: duży zielony pasek z datą i sposobem logowania
+  s.blad = null;
+  s.metoda = 'cert';
+  assert.match(stronaFaktur(s, {}), /<div class="spr ok"><b>Sprawdzono: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}<\/b><span class="st2">✓ zalogowano do KSeF certyfikatem KSeF<\/span><\/div>/);
+  // 4 godziny bez sprawdzenia – ostrzeżenie, że coś nie działa
+  s.czas = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
+  assert.match(stronaFaktur(s, {}), /<div class="spr st">.*⚠ 4 godz\. bez sprawdzenia/);
 });
 
 test('dostęp: bez hasła wyłączona; hasło → ciasteczko; token w linku zachowany w nawigacji', async () => {
@@ -183,5 +199,131 @@ test('dostęp: bez hasła wyłączona; hasło → ciasteczko; token w linku zach
 
   // druga ścieżka dla innego węzła – konflikt
   assert.throws(() => zarejestrujStrone(RED, wezel('n2'), { sciezka: '/afya/ksef', haslo: 'x', stan: () => s }), /already used/);
+  zamknij();
+});
+
+test('strona: termin płatności, sortowanie, konto w tabeli kosztów, linki PDF / XML, ostrzeżenie o innej kwocie', () => {
+  const { biez, stan: s } = stan('netto');
+  const d = s.miesiace[biez];
+  const surowe = fakturyTestowe().lista;
+  const [hm] = d.koszty;
+  hm.platnosc = czytajPlatnosc(xmlFaktury(surowe.find((f) => f.invoiceNumber === hm.numer), { termin: `${biez}-20`, opis: 'Do zapłaty 600,00 zł' }));
+  d.przychody[0].platnosc = czytajPlatnosc(xmlFaktury(surowe.find((f) => f.invoiceNumber === d.przychody[0].numer), { termin: `${biez}-28` }));
+  d.przychody[1].platnosc = czytajPlatnosc(xmlFaktury(surowe.find((f) => f.invoiceNumber === d.przychody[1].numer), { termin: `${biez}-10` }));
+
+  const html = stronaFaktur(s, { token: 'T' });
+  assert.match(html, /<th>Data wyst\.<\/th><th>Termin<\/th>/);
+  assert.match(html, /<div class="sort">Sortuj: <b>data wystawienia<\/b><a href="\?m=\d{4}-\d{2}&amp;s=termin&amp;token=T">termin płatności<\/a>/);
+  // tabela kosztów: konto pod sprzedawcą z „kopiuj”
+  assert.match(html, /<span class="konto"><span class="cv nr">61 1090 1014 0000 0712 1981 2874<\/span><button type="button" class="kp" data-c="61109010140000071219812874"/);
+  // linki do faktury z tokenem
+  assert.ok(html.includes(`href="?pdf=${hm.ksef}&amp;token=T"`));
+  assert.ok(html.includes(`href="?xml=${hm.ksef}&amp;token=T"`));
+  // inna kwota w opisie: znaczek w tabeli i alarm w karcie przelewu, uwaga z podświetleniem
+  assert.match(html, /<span class="bd b-x"[^>]*>⚠ w opisie 600,00<\/span>/);
+  assert.match(html, /<div class="alarm">⚠ W opisie faktury jest inna kwota: <b>600,00 zł<\/b>/);
+  assert.match(html, /<dt>Uwagi<\/dt><dd class="uwagi"><div><b>Uwagi:<\/b> Do zapłaty <mark>600,00<\/mark> zł<\/div><\/dd>/);
+  assert.doesNotMatch(html, /Kapitał zakładowy/); // stopka bez kwoty płatności nie trafia do uwag
+
+  // sortowanie: wg daty wystawienia FV/1 (01) przed FV/2 (02); wg terminu FV/2 (termin 10) przed FV/1 (28)
+  const kolejnosc = (h) => [...h.matchAll(/<td data-l="Faktura">(FV\/\d)/g)].map((m) => m[1]);
+  assert.deepEqual(kolejnosc(html), ['FV/1', 'FV/2']);
+  assert.deepEqual(kolejnosc(stronaFaktur(s, { sort: 'termin' })), ['FV/2', 'FV/1']);
+});
+
+test('strona: odhaczenie „zapłacona” – ☐/☑ w tabeli, przycisk w karcie, zapłacona wg faktury na stałe', () => {
+  const { biez, stan: s } = stan('netto');
+  const [hm] = s.miesiace[biez].koszty;
+  let html = stronaFaktur(s, {});
+  assert.ok(html.includes(`<input type="hidden" name="ksef" value="${hm.ksef}"><input type="hidden" name="wartosc" value="1"><button type="submit" class="zb"`));
+  assert.match(html, /Odhacz: zapłacona/);
+  s.zaplacone = { [hm.ksef]: { czas: new Date().toISOString() } };
+  html = stronaFaktur(s, {});
+  assert.ok(html.includes(`<tr id="k-${hm.ksef}" class="zap">`));
+  assert.ok(html.includes(`name="wartosc" value="0"><button type="submit" class="zb on"`));
+  assert.match(html, /✓ zapłacona – cofnij/);
+  assert.match(html, /wszystko zapłacone/);
+  assert.match(html, /<div class="kreska">Zapłacone · 1 faktura<\/div>/); // zapłacone pod kreską
+  // zapłacona według XML – bez przycisku
+  s.zaplacone = {};
+  hm.platnosc = { zaplacono: true, dataZaplaty: '2026-11-03', konta: [], kontaFaktora: [], uwagi: [] };
+  html = stronaFaktur(s, {});
+  assert.match(html, /<span class="zb" title="zapłacona – według faktury \(03\.11\.2026\)">☑<\/span>/);
+});
+
+test('trasy: PDF (podgląd) i XML z cache węzła, odhaczanie POST – sesja, token, inne pochodzenie', async () => {
+  const RED = { httpNode: serwer() };
+  const { biez, stan: s } = stan();
+  const [hm] = s.miesiace[biez].koszty;
+  const surowa = fakturyTestowe().lista.find((f) => f.invoiceNumber === hm.numer);
+  const pobrane = [];
+  const oznaczone = [];
+  const zamknij = zarejestrujStrone(RED, wezel(), {
+    sciezka: '/afya/ksef',
+    haslo: 'tajne-123',
+    token: 'tok-ABC',
+    stan: () => s,
+    xml: async (k) => {
+      pobrane.push(k);
+      return { xml: xmlFaktury(surowa, { opis: 'Do zapłaty 600,00 zł' }) };
+    },
+    oznacz: (k, v) => {
+      oznaczone.push([k, v]);
+      s.zaplacone = v ? { [k]: { czas: new Date().toISOString() } } : {};
+    },
+  });
+
+  // bez logowania – nic
+  assert.match((await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { pdf: hm.ksef } })).body, /type="password"/);
+  assert.deepEqual(pobrane, []);
+
+  // XML z tokenem
+  let odp = await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { xml: hm.ksef, token: 'tok-ABC' } });
+  assert.equal(odp.status, 200);
+  assert.equal(odp.naglowki['Content-Type'], 'application/xml; charset=utf-8');
+  assert.match(odp.naglowki['Content-Disposition'], /^inline; filename="HM_77_2026_/);
+  assert.match(odp.body, /^<\?xml/);
+  odp = await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { xml: hm.ksef, pobierz: '1', token: 'tok-ABC' } });
+  assert.match(odp.naglowki['Content-Disposition'], /^attachment;/);
+
+  // PDF / podgląd: czytelna faktura, przycisk druku ze skryptem z nonce, ostrzeżenie
+  odp = await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { pdf: hm.ksef, token: 'tok-ABC' } });
+  assert.equal(odp.status, 200);
+  assert.match(odp.body, /<title>Faktura HM\/77\/2026 – Hurtownia Medyczna Sp\. z o\.o\.<\/title>/);
+  assert.match(odp.body, /<button type="button" id="druk">Zapisz PDF \/ drukuj<\/button>/);
+  assert.match(odp.body, /<div class="alarm">⚠ W opisie faktury jest inna kwota niż na fakturze: <b>600,00<\/b>/);
+  const nonce = /script-src 'nonce-([^']+)'/.exec(odp.naglowki['Content-Security-Policy'])[1];
+  assert.ok(odp.body.includes(`<script nonce="${nonce}">`));
+  assert.ok(odp.body.includes(`href="?m=${biez}&amp;token=tok-ABC#k-${hm.ksef}"`)); // powrót do faktur
+
+  // nieznany numer
+  odp = await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { xml: 'X'.repeat(30), token: 'tok-ABC' } });
+  assert.equal(odp.status, 404);
+
+  // odhaczenie z linku z tokenem → przekierowanie z powrotem (token zachowany)
+  const zapytanie = { token: 'tok-ABC', m: biez };
+  odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { query: zapytanie, body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '1' } });
+  assert.equal(odp.status, 303);
+  assert.equal(odp.naglowki.Location, `/afya/ksef?m=${biez}&token=tok-ABC#k-${hm.ksef}`);
+  assert.deepEqual(oznaczone, [[hm.ksef, true]]);
+
+  // sesja (hasło) – cofnięcie
+  odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { body: { haslo: 'tajne-123' } });
+  const cookie = ciastko(odp);
+  odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { cookie, body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '0' } });
+  assert.equal(odp.status, 303);
+  assert.deepEqual(oznaczone.at(-1), [hm.ksef, false]);
+
+  // bez dostępu, zły token, obca strona, nieznana faktura
+  assert.equal((await zadanie(RED.httpNode, 'post', '/afya/ksef', { body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '1' } })).status, 403);
+  assert.equal((await zadanie(RED.httpNode, 'post', '/afya/ksef', { query: { token: 'zly' }, body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '1' } })).status, 403);
+  const obca = await new Promise((resolve) => {
+    const warstwa = RED.httpNode._router.stack.find((w) => w.route.methods.post);
+    const res = { kod: 200, status(k) { this.kod = k; return this; }, set() { return this; }, send() { resolve(this.kod); } };
+    warstwa.route.stack[0].handle({ headers: { cookie, origin: 'https://zla.example', host: 'node-red:1880' }, query: {}, body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '1' }, baseUrl: '', path: '/afya/ksef', ip: '1.2.3.4' }, res);
+  });
+  assert.equal(obca, 403);
+  assert.equal((await zadanie(RED.httpNode, 'post', '/afya/ksef', { cookie, body: { akcja: 'zaplacono', ksef: 'Z'.repeat(30), wartosc: '1' } })).status, 404);
+  assert.equal(oznaczone.length, 2);
   zamknij();
 });

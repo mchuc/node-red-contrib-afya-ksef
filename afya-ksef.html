@@ -33,22 +33,22 @@
   .afya-form .afya-file-info.ok { color: #3E9C86; }
   .afya-form .afya-file-info.err { color: #c0392b; }
   .afya-form .afya-dd {
-    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-    margin-top: 16px; font-size: 11px; color: var(--red-ui-secondary-text-color, #888);
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    margin-top: 20px; font-size: 13px; color: var(--red-ui-secondary-text-color, #888);
   }
   .afya-form .afya-dd a {
-    display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 8px;
+    display: inline-flex; align-items: center; padding: 10px 18px; border-radius: 12px;
     background: #fff; border: 1px solid var(--red-ui-secondary-border-color, #ddd); line-height: 0;
   }
-  .afya-form .afya-dd a:hover { border-color: #8cd300; }
-  .afya-form .afya-dd img { height: 20px; width: auto; }
+  .afya-form .afya-dd a:hover { border-color: #8cd300; box-shadow: 0 1px 6px rgba(0, 0, 0, .08); }
+  .afya-form .afya-dd img { height: 40px; width: auto; }
 </style>
 
 <script type="text/javascript">
   (function () {
     const plainKey = (v) => String(v || '').replace(/^#:\(\S+?\)::/, '');
     const DEFAULT_REVENUE = 'Przychód %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%';
-    const DEFAULT_COST = 'Koszt %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%';
+    const DEFAULT_COST = 'Koszt %kwota% – %kontrahent%, FV %numer%, %platnosc%, KSeF %ksef%';
     const esc = (v) => $('<span>').text(v).html();
     const nipOk = function (v) {
       const n = String(v || '').replace(/[\s-]/g, '');
@@ -573,10 +573,10 @@
     </div>
     <div class="form-row afya-ksef-cost">
       <label for="node-input-szablonKoszty"><i class="fa fa-commenting"></i> <span data-t="text">Text</span></label>
-      <input type="text" id="node-input-szablonKoszty" placeholder="Koszt %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%" style="width: 65%;">
+      <input type="text" id="node-input-szablonKoszty" placeholder="Koszt %kwota% – %kontrahent%, FV %numer%, %platnosc%, KSeF %ksef%" style="width: 65%;">
     </div>
     <div class="afya-hint afya-ksef-cost">
-      + <code>%przelew%</code> <code>%konto%</code> <code>%termin%</code> · <span data-t="output">output</span>: <code>payload.tekstKoszty</code>
+      + <code>%platnosc%</code> (konto, termin, ⚠ inna kwota w opisie) <code>%przelew%</code> <code>%konto%</code> <code>%termin%</code> · <span data-t="output">output</span>: <code>payload.tekstKoszty</code>
     </div>
 
     <div class="afya-section"><i class="fa fa-mobile"></i> SMS</div>
@@ -700,6 +700,8 @@
     <dt>payload.koszty[].platnosc <span class="property-type">object</span></dt>
     <dd>With <i>Transfers</i> on: data from the purchase invoice XML – <code>konta</code> (<code>nr, czytelny, bank, swift,
       poprawny</code>), <code>kontaFaktora, termin, forma, zaplacono, dataZaplaty, mpp, link, doZaplaty</code>.</dd>
+    <dt>payload.koszty[].zaplacona <span class="property-type">boolean</span></dt>
+    <dd>Paid – from the invoice XML or ticked on the page (<code>oznaczonaZaplacona</code> = when).</dd>
     <dt>payload.pierwszyOdczyt <span class="property-type">boolean</span></dt>
     <dd><code>true</code> on the very first check – invoices are only remembered, <code>nowe</code> is empty.</dd>
   </dl>
@@ -716,7 +718,10 @@
   <p>With <i>Show a web page</i> the node serves <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code>
     (under <code>httpNodeRoot</code>): totals of revenue, costs and the result, and two tables like a journal –
     date, invoice number, counterparty with NIP, the <b>KSeF number</b> and amounts (net, gross or both) with a
-    total row. Under the costs, <b>Do przelewu</b> lists each purchase invoice with the recipient, bank account,
+    total row. Each row also has the <b>due date</b> (sort by issue date or due date), a <b>☐ / ☑ paid</b> tick
+    (saved in Node-RED) and links <b>PDF</b> (readable invoice – <i>Save PDF / print</i>; notes and attachment
+    included, amounts in notes highlighted) and <b>XML</b>. Downloaded XML is cached for 30 days. Purchase rows show
+    the bank account under the seller. Under the costs, <b>Do przelewu</b> lists each purchase invoice with the recipient, bank account,
     amount, title and due date (overdue, paid, split payment marked) – every value has a <b>copy</b> button, and a
     click on an amount in the tables copies it as <code>1518.44</code> (or <code>1518,44</code>). Copying works over
     plain http in the local network too. Arrows switch between the stored months (up to 13). Access: page password
@@ -739,7 +744,10 @@
     KSeF pozwala na 20 zapytań o faktury na godzinę – sprawdzaj co godzinę.</p>
   <p><b>Strona z fakturami</b> – dwie tabele jak w dzienniku (przychody i koszty) z numerami KSeF, sumami
     i wynikiem miesiąca, a pod kosztami <b>Do przelewu</b>: odbiorca, konto, kwota (brutto albo netto, z kropką
-    albo przecinkiem) i tytuł – wszystko z przyciskiem <i>kopiuj</i>. Dostęp po haśle albo z linku z tokenem.</p>
+    albo przecinkiem) i tytuł – wszystko z przyciskiem <i>kopiuj</i>. W tabelach: data wystawienia i <b>termin
+    płatności</b> (sortowanie po jednym albo drugim), <b>odhaczanie ☐/☑ zapłaconych</b>, konto pod sprzedawcą,
+    linki <b>PDF</b> (czytelna faktura z uwagami i załącznikiem – zapisz jako PDF) i <b>XML</b> (cache 30 dni).
+    Gdy w opisie faktury jest inna kwota niż na fakturze – ostrzeżenie ⚠. Dostęp po haśle albo z linku z tokenem.</p>
 
   <p><small>Marcin Chuć · MIT · <a href="https://dobry.doctor/" target="_blank" rel="noopener">dobry.doctor</a> ·
     unofficial, not affiliated with the Ministry of Finance</small></p>

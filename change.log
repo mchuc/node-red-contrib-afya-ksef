@@ -1,3 +1,17 @@
+1.1.0 (2026-11-30):
+- Page: due date column and sorting by issue date or due date; bank account (with copy) under the seller in the costs table
+- Page: ☐ / ☑ "paid" tick in every row and in the transfer cards – saved in Node-RED (separate file), in payload as zaplacona
+- Page: PDF and XML for every invoice – readable invoice (parties, items, VAT, settlement, payment, notes, attachment,
+  KSeF verification link) with "Save PDF / print", and the KSeF XML file (view / download); XML cached for 30 days
+- Notes from the invoice (additional description, payment description, footer, attachment) in the transfer card;
+  ⚠ warning when a payment note mentions an amount different from the invoice (also in the SMS)
+- Default cost SMS: account and due date (%platnosc%); due date of sales invoices from cached XML
+- Page: big status bar – when KSeF was checked and whether the login worked (warning after 3 h without a check)
+- Page: revenue ticks mean "received"; tiles received / waiting for, paid / to pay, operating profit current and
+  expected (payload.rozliczenie); paid transfer cards move below a line; KSeF number (and "title + KSeF number")
+  to copy in every transfer card
+- Edit dialog: bigger dobry.doctor badge
+
 1.0.0 (2026-11-30):
 - First version: KSeF API 2.0 – this month's (and the previous month's) sales = revenue and purchases = costs,
   with KSeF numbers, net / gross / both amounts, totals and the month's result
