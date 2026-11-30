@@ -1,0 +1,13 @@
+1.0.0 (2026-11-30):
+- First version: KSeF API 2.0 – this month's (and the previous month's) sales = revenue and purchases = costs,
+  with KSeF numbers, net / gross / both amounts, totals and the month's result
+- Log in with a KSeF token (RSA-OAEP SHA-256 with the Ministry's public key) or a KSeF certificate
+  (.crt + .key + key password; XAdES-BES signature, RSA or EC); access token kept and refreshed
+- New invoices: separate SMS texts for revenue (payload.tekstPrzychody) and costs (payload.tekstKoszty),
+  own templates, month totals, without Polish letters; first check only remembers; msg.test
+- Transfers: bank account, due date, payment form, split payment and "paid" from purchase invoice XML
+  (downloaded once per invoice, at most 12 per check); transfer amount gross or net; copied amount with a dot or comma
+- Invoice page: two journals with KSeF numbers, "Do przelewu" list – every number has a copy button
+  (also over plain http); password and/or access token, like afya-librus
+- KSeF limits respected: 20 invoice queries per hour – after 429 the node waits as long as KSeF asks
+- Edit dialog: "Labels" PL / EN, certificate and key upload, dobry.doctor badge

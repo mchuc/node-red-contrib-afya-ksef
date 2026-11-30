@@ -1,0 +1,746 @@
+<!--
+  AFYA KSeF – revenue and cost invoices of the month from KSeF, new invoices as ready-made SMS text.
+  (C) 2026 Marcin Chuć · MIT
+-->
+<style>
+  /* AFYA – common editor style (identical in all AFYA nodes) */
+  .afya-form .form-row > label { width: 130px; }
+  .afya-form .afya-section {
+    display: flex; align-items: center; gap: 7px;
+    margin: 18px 0 10px; padding-bottom: 5px;
+    border-bottom: 1px solid var(--red-ui-secondary-border-color, #ddd);
+    color: var(--red-ui-primary-text-color, #555);
+    font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .afya-form .afya-section > i { color: #3E9C86; width: 14px; text-align: center; }
+  .afya-form .afya-hint { margin: -4px 0 12px 134px; font-size: 12px; line-height: 1.45; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-form .afya-hint code { font-size: 11px; }
+  .afya-form .afya-check { display: flex; align-items: center; gap: 8px; margin: 0 0 12px 134px; }
+  .afya-form .afya-check input { width: auto; margin: 0; }
+  .afya-form .afya-check label { width: auto; margin: 0; cursor: pointer; }
+  .afya-form .afya-unit { margin-left: 8px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-form .afya-summary {
+    display: flex; gap: 10px; align-items: flex-start;
+    margin-top: 18px; padding: 10px 12px; border-radius: 6px;
+    border-left: 4px solid #6CC1AD;
+    background: var(--red-ui-tertiary-background, #f7f7f7);
+    color: var(--red-ui-primary-text-color, #555); font-size: 12px; line-height: 1.55;
+  }
+  .afya-form .afya-summary > i { margin-top: 3px; color: #3E9C86; }
+  .afya-form .afya-summary code { font-size: 11px; }
+  /* KSeF: pliki certyfikatu i znaczek dobry.doctor */
+  .afya-form .afya-file-info { margin-left: 8px; font-size: 12px; color: var(--red-ui-secondary-text-color, #888); }
+  .afya-form .afya-file-info.ok { color: #3E9C86; }
+  .afya-form .afya-file-info.err { color: #c0392b; }
+  .afya-form .afya-dd {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    margin-top: 16px; font-size: 11px; color: var(--red-ui-secondary-text-color, #888);
+  }
+  .afya-form .afya-dd a {
+    display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 8px;
+    background: #fff; border: 1px solid var(--red-ui-secondary-border-color, #ddd); line-height: 0;
+  }
+  .afya-form .afya-dd a:hover { border-color: #8cd300; }
+  .afya-form .afya-dd img { height: 20px; width: auto; }
+</style>
+
+<script type="text/javascript">
+  (function () {
+    const plainKey = (v) => String(v || '').replace(/^#:\(\S+?\)::/, '');
+    const DEFAULT_REVENUE = 'Przychód %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%';
+    const DEFAULT_COST = 'Koszt %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%';
+    const esc = (v) => $('<span>').text(v).html();
+    const nipOk = function (v) {
+      const n = String(v || '').replace(/[\s-]/g, '');
+      if (!/^\d{10}$/.test(n)) return false;
+      const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+      let s = 0;
+      for (let i = 0; i < 9; i++) s += w[i] * Number(n[i]);
+      return s % 11 === Number(n[9]);
+    };
+    const TEXTS = {
+      en: {
+        name: 'Name', namePh: 'e.g. KSeF – clinic', lang: 'Labels', langAuto: 'system language ({l})',
+        secAccount: 'KSeF account', env: 'Environment', envProd: 'Production (real invoices)',
+        envDemo: 'Demo (pre-production)', envTest: 'Test', nip: 'Company NIP', nipPh: '10 digits, e.g. 5265877635',
+        method: 'Log in with', methodToken: 'KSeF token', methodCert: 'KSeF certificate (.crt + .key)',
+        token: 'KSeF token', tokenHint: 'Generate it in <i>Aplikacja Podatnika KSeF</i> → <i>Tokeny</i>; reading invoices needs only ' +
+          'the permission <b>przeglądanie faktur</b> (<code>InvoiceRead</code>).',
+        cert: 'Certificate', key: 'Private key', keyPw: 'Key password', choose: 'Choose file…',
+        loaded: 'loaded', notLoaded: 'not loaded', readErr: 'cannot read the file',
+        identify: 'Identify by', idSubject: 'certificate subject (NIP / PESEL)', idFingerprint: 'certificate fingerprint (SHA-256)',
+        certHint: 'KSeF certificate of type <b>Uwierzytelnianie</b> from <i>Aplikacja Podatnika KSeF</i>: the <code>.crt</code> file, ' +
+          'the <code>.key</code> file and the password set when the key was generated. The files are stored as Node-RED credentials.',
+        credHint: 'Stored as Node-RED credentials – never exported with the flow.',
+        secInvoices: 'Invoices', amounts: 'Amounts', amNet: 'net (netto)', amGross: 'gross (brutto)', amBoth: 'both (net, VAT, gross)',
+        monthBy: 'Month by', byIssue: 'issue date', byKsef: 'date received in KSeF',
+        prev: 'Also check the previous month (invoices that arrive late)',
+        limitHint: 'One check = 2 queries per month (sales + purchases), 4 with the previous month. KSeF allows ' +
+          '<b>20 invoice queries per hour</b> – inject every 1 h (at most every 15 min).',
+        secRevenue: 'New revenue (sales invoice)', sendRevenue: 'Send info about a new sales invoice', text: 'Text',
+        secCost: 'New cost (purchase invoice)', sendCost: 'Send info about a new purchase invoice', output: 'output',
+        bezPl: 'Without Polish letters (160 instead of 70 characters per SMS)',
+        zSuma: 'Append the month totals, e.g. <code>| 11.2026: przychody …, koszty …, wynik …</code>',
+        bothHint: 'Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.',
+        secTransfer: 'Transfers (purchase invoices)',
+        transfers: 'Read bank account, due date and split payment from purchase invoices (downloads each invoice XML once)',
+        transferAmount: 'Transfer amount', taGross: 'gross (brutto) – or “do zapłaty” from the invoice', taNet: 'net (netto)',
+        separator: 'Copied amount', sepDot: 'with a dot – 1518.44', sepComma: 'with a comma – 1518,44',
+        transferHint: 'The page shows <b>Do przelewu</b> under the costs: recipient, account, amount and title, each with a ' +
+          '<b>copy</b> button. Clicking an amount in the tables copies it the same way. KSeF allows 64 invoice downloads per hour – ' +
+          'at most 12 per check, the rest next time.',
+        secPage: 'Invoice page', showPage: 'Show a web page with the month: revenue and cost tables with KSeF numbers and totals',
+        pageTitle: 'Page title', pageTitlePh: 'e.g. Clinic – invoices (empty = company name)', pagePath: 'Page path',
+        pathHint: 'Address:', afterDeploy: '(works after deploy)', pagePassword: 'Page password',
+        pwHint: 'Login form, then the browser stays logged in for 30 days. Stored as Node-RED credentials.',
+        pageToken: 'Access token', pageTokenPh: 'optional – link without logging in', generate: 'Generate', copy: 'Copy',
+        linkCopied: 'Link copied',
+        pageTokenHint: 'The link below opens the page without logging in. Anyone with the link sees the invoices – ' +
+          'generate a new token to revoke it. Set a password, a token, or both.',
+        secVar: 'Context variable', variable: 'Variable', variablePh: 'optional, e.g. ksef_clinic',
+        varHint: 'Optional. Keeps the last <code>msg.payload</code> – choose <b>global</b> to read it from any flow.',
+        sLogin: 'Log in: <b>{m}</b>, NIP <code>{n}</code>, {e}.', sNoNip: '<b>Set a valid company NIP.</b>',
+        sMonths: 'Checks <b>{m}</b>, month by {b}, amounts {a}.', sThis: 'this month', sThisPrev: 'this and the previous month',
+        sRevenue: '<b>New sales invoice</b> → <code>payload.tekstPrzychody</code>:',
+        sNoRevenue: 'New sales invoices: <b>no info</b> (still listed in <code>payload.nowePrzychody</code>).',
+        sCost: '<b>New purchase invoice</b> → <code>payload.tekstKoszty</code>:',
+        sNoCost: 'New purchase invoices: <b>no info</b> (still listed in <code>payload.noweKoszty</code>).',
+        sBoth: 'Both together: <code>payload.tekst</code>.', sBezPl: 'Polish letters are replaced (ą → a …).',
+        sPage: 'Invoice page:', sPwToken: 'password, or the link with the token', sPw: 'password',
+        sToken: 'only the link with the token', sOff: '<b>off until a password or token is set</b>',
+        sVar: 'Last result is also stored in {v}.', sNoVar: 'Last result is not stored in a context variable.',
+        sTransfer: 'Transfers: account and due date from the invoice, amount {a}, copied as <code>{s}</code>.',
+        sNoTransfer: 'Transfers: <b>off</b> (no account numbers).',
+        partOf: 'part of',
+      },
+      pl: {
+        name: 'Nazwa', namePh: 'np. KSeF – przychodnia', lang: 'Etykiety', langAuto: 'język systemu ({l})',
+        secAccount: 'Konto KSeF', env: 'Środowisko', envProd: 'Produkcyjne (prawdziwe faktury)',
+        envDemo: 'Demo (przedprodukcyjne)', envTest: 'Testowe', nip: 'NIP firmy', nipPh: '10 cyfr, np. 5265877635',
+        method: 'Logowanie', methodToken: 'token KSeF', methodCert: 'certyfikat KSeF (.crt + .key)',
+        token: 'Token KSeF', tokenHint: 'Wygeneruj go w <i>Aplikacji Podatnika KSeF</i> → <i>Tokeny</i>; do odczytu faktur wystarczy ' +
+          'uprawnienie <b>przeglądanie faktur</b> (<code>InvoiceRead</code>).',
+        cert: 'Certyfikat', key: 'Klucz prywatny', keyPw: 'Hasło klucza', choose: 'Wybierz plik…',
+        loaded: 'wgrany', notLoaded: 'nie wgrano', readErr: 'nie można odczytać pliku',
+        identify: 'Identyfikacja', idSubject: 'dane z certyfikatu (NIP / PESEL)', idFingerprint: 'odcisk certyfikatu (SHA-256)',
+        certHint: 'Certyfikat KSeF typu <b>Uwierzytelnianie</b> z <i>Aplikacji Podatnika KSeF</i>: plik <code>.crt</code>, ' +
+          'plik <code>.key</code> i hasło nadane przy generowaniu klucza. Pliki są zapisywane jako dane uwierzytelniające Node-RED.',
+        credHint: 'Zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.',
+        secInvoices: 'Faktury', amounts: 'Kwoty', amNet: 'netto', amGross: 'brutto', amBoth: 'oba (netto, VAT, brutto)',
+        monthBy: 'Miesiąc wg', byIssue: 'daty wystawienia', byKsef: 'daty otrzymania w KSeF',
+        prev: 'Sprawdzaj też poprzedni miesiąc (faktury, które przychodzą z opóźnieniem)',
+        limitHint: 'Jedno sprawdzenie = 2 zapytania na miesiąc (sprzedaż + zakupy), 4 z poprzednim miesiącem. KSeF pozwala na ' +
+          '<b>20 zapytań o faktury na godzinę</b> – inject co 1 h (najczęściej co 15 min).',
+        secRevenue: 'Nowy przychód (faktura sprzedaży)', sendRevenue: 'Wysyłaj info o nowej fakturze sprzedaży', text: 'Tekst',
+        secCost: 'Nowy koszt (faktura zakupu)', sendCost: 'Wysyłaj info o nowej fakturze zakupu', output: 'wyjście',
+        bezPl: 'Bez polskich znaków (160 zamiast 70 znaków w jednym SMS-ie)',
+        zSuma: 'Dopisz sumy miesiąca, np. <code>| 11.2026: przychody …, koszty …, wynik …</code>',
+        bothHint: 'Oba teksty razem, każdy w osobnej linii: <code>payload.tekst</code> – pusty, gdy nic nowego.',
+        secTransfer: 'Przelewy (faktury zakupu)',
+        transfers: 'Czytaj z faktur zakupu konto, termin płatności i split payment (XML każdej faktury pobierany raz)',
+        transferAmount: 'Kwota przelewu', taGross: 'brutto – albo „do zapłaty” z faktury', taNet: 'netto',
+        separator: 'Kopiowana kwota', sepDot: 'z kropką – 1518.44', sepComma: 'z przecinkiem – 1518,44',
+        transferHint: 'Na stronie pod kosztami: <b>Do przelewu</b> – odbiorca, konto, kwota i tytuł, każde z przyciskiem ' +
+          '<b>kopiuj</b>. Kliknięcie kwoty w tabelach kopiuje ją tak samo. KSeF pozwala pobrać 64 faktury na godzinę – ' +
+          'najwyżej 12 przy jednym sprawdzeniu, reszta następnym razem.',
+        secPage: 'Strona z fakturami', showPage: 'Pokazuj stronę z miesiącem: tabele przychodów i kosztów z numerami KSeF i sumami',
+        pageTitle: 'Tytuł strony', pageTitlePh: 'np. Przychodnia – faktury (puste = nazwa firmy)', pagePath: 'Ścieżka strony',
+        pathHint: 'Adres:', afterDeploy: '(działa po wdrożeniu)', pagePassword: 'Hasło strony',
+        pwHint: 'Formularz logowania, potem przeglądarka pamięta logowanie przez 30 dni. Zapisywane jako dane uwierzytelniające Node-RED.',
+        pageToken: 'Token dostępu', pageTokenPh: 'opcjonalnie – link bez logowania', generate: 'Generuj', copy: 'Kopiuj',
+        linkCopied: 'Skopiowano link',
+        pageTokenHint: 'Link poniżej otwiera stronę bez logowania. Każdy, kto ma link, widzi faktury – ' +
+          'wygeneruj nowy token, żeby go unieważnić. Ustaw hasło, token albo oba.',
+        secVar: 'Zmienna kontekstu', variable: 'Zmienna', variablePh: 'opcjonalnie, np. ksef_przychodnia',
+        varHint: 'Opcjonalnie. Przechowuje ostatni <code>msg.payload</code> – wybierz <b>global</b>, żeby czytać go z każdego flow.',
+        sLogin: 'Logowanie: <b>{m}</b>, NIP <code>{n}</code>, {e}.', sNoNip: '<b>Wpisz poprawny NIP firmy.</b>',
+        sMonths: 'Sprawdza <b>{m}</b>, miesiąc wg {b}, kwoty {a}.', sThis: 'bieżący miesiąc', sThisPrev: 'bieżący i poprzedni miesiąc',
+        sRevenue: '<b>Nowa faktura sprzedaży</b> → <code>payload.tekstPrzychody</code>:',
+        sNoRevenue: 'Nowe faktury sprzedaży: <b>bez informacji</b> (nadal są w <code>payload.nowePrzychody</code>).',
+        sCost: '<b>Nowa faktura zakupu</b> → <code>payload.tekstKoszty</code>:',
+        sNoCost: 'Nowe faktury zakupu: <b>bez informacji</b> (nadal są w <code>payload.noweKoszty</code>).',
+        sBoth: 'Oba razem: <code>payload.tekst</code>.', sBezPl: 'Polskie znaki są zamieniane (ą → a …).',
+        sPage: 'Strona z fakturami:', sPwToken: 'hasło albo link z tokenem', sPw: 'hasło',
+        sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu</b>',
+        sVar: 'Ostatni wynik trafia też do {v}.', sNoVar: 'Ostatni wynik nie jest zapisywany w zmiennej kontekstu.',
+        sTransfer: 'Przelewy: konto i termin z faktury, kwota {a}, kopiowana jako <code>{s}</code>.',
+        sNoTransfer: 'Przelewy: <b>wyłączone</b> (bez numerów kont).',
+        partOf: 'część',
+      },
+    };
+    // --- AFYA: język opisów w oknie konfiguracji („Labels”): auto = polski tylko dla polskiego systemu,
+    //     angielski dla wszystkich innych; zmieniają się tylko opisy – nigdy pola ani wartości.
+    const afyaSystemLocale = function () {
+      try {
+        return localStorage.getItem('editor-language') || navigator.language || '';
+      } catch (e) {
+        return navigator.language || '';
+      }
+    };
+    const afyaLang = function (setting) {
+      if (setting === 'pl' || setting === 'en') return setting;
+      return /^pl\b|^pl[-_]/i.test(afyaSystemLocale()) ? 'pl' : 'en';
+    };
+    /** Tłumaczy otwarte okno (data-t, data-t-ph, data-t-title) i zwraca T(klucz, zmienne) dla tekstów z kodu. */
+    const afyaApplyLang = function (form, texts, setting) {
+      const lang = afyaLang(setting);
+      const T = function (k, v) {
+        let s = (texts[lang] && texts[lang][k]) || texts.en[k] || k;
+        Object.keys(v || {}).forEach(function (n) {
+          s = s.split('{' + n + '}').join(v[n]);
+        });
+        return s;
+      };
+      form.find('[data-t]').each(function () {
+        $(this).html(T($(this).attr('data-t')));
+      });
+      form.find('[data-t-ph]').each(function () {
+        $(this).attr('placeholder', T($(this).attr('data-t-ph')));
+      });
+      form.find('[data-t-title]').each(function () {
+        $(this).attr('title', T($(this).attr('data-t-title')));
+      });
+      form.find('#node-input-lang option[value="auto"]').text(T('langAuto', { l: afyaLang('auto') === 'pl' ? 'Polski' : 'English' }));
+      return T;
+    };
+
+    /** Plik certyfikatu / klucza → tekst PEM (albo base64 dla binarnego DER). */
+    const readKeyFile = function (file, cb) {
+      const reader = new FileReader();
+      reader.onload = function () {
+        const bytes = new Uint8Array(reader.result);
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        } catch (e) { /* binarny */ }
+        if (text.indexOf('-----BEGIN') >= 0) return cb(null, text.trim());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        cb(null, btoa(bin));
+      };
+      reader.onerror = function () {
+        cb(reader.error || new Error('read error'));
+      };
+      reader.readAsArrayBuffer(file);
+    };
+
+    RED.nodes.registerType('afya-ksef', {
+      category: 'AFYA',
+      color: '#A6DCCF',
+      paletteLabel: 'ksef invoices',
+      icon: 'font-awesome/fa-file-text-o',
+      inputs: 1,
+      outputs: 1,
+      inputLabels: 'check now (e.g. inject every 1 h); msg.test = true',
+      outputLabels: 'msg.payload = { ok, nowe, tekst, tekstPrzychody, tekstKoszty, przychody, koszty, sumy, … }',
+      defaults: {
+        name: { value: '' },
+        lang: { value: 'auto' },
+        srodowisko: { value: 'prod' },
+        nip: {
+          value: '',
+          validate: function (v) {
+            return nipOk(v);
+          },
+        },
+        metoda: { value: 'token' },
+        identyfikator: { value: 'certificateSubject' },
+        nazwaCert: { value: '' },
+        nazwaKlucza: { value: '' },
+        kwoty: { value: 'netto' },
+        typDaty: { value: 'Issue' },
+        poprzedni: { value: true },
+        przychody: { value: true },
+        szablonPrzychody: { value: '' },
+        koszty: { value: true },
+        szablonKoszty: { value: '' },
+        zSuma: { value: false },
+        bezPl: { value: false },
+        przelewy: { value: true },
+        kwotaPrzelewu: { value: 'brutto' },
+        separator: { value: '.' },
+        variableName: { value: '', required: false },
+        scope: { value: 'global' },
+        strona: { value: false },
+        tytulStrony: { value: '' },
+        sciezka: {
+          value: 'afya/ksef',
+          validate: function (v) {
+            return /^\/*[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\/*$/i.test(String(v || '').trim());
+          },
+        },
+      },
+      credentials: {
+        token: { type: 'password' },
+        cert: { type: 'text' },
+        klucz: { type: 'password' },
+        hasloKlucza: { type: 'password' },
+        hasloStrony: { type: 'password' },
+        tokenStrony: { type: 'text' },
+      },
+      label: function () {
+        return this.name || 'KSeF – invoices';
+      },
+      labelStyle: function () {
+        return this.name ? 'node_label_italic' : '';
+      },
+      oneditprepare: function () {
+        if (!this.scope) $('#node-input-scope').val('global');
+        if (['auto', 'en', 'pl'].indexOf(this.lang) < 0) $('#node-input-lang').val('auto');
+        const form = $('#node-input-lang').closest('.afya-form');
+        let T = afyaApplyLang(form, TEXTS, $('#node-input-lang').val());
+        const variable = $('#node-input-variableName');
+        variable.typedInput({ types: ['global', 'flow'], typeField: '#node-input-scope' });
+
+        // --- logowanie: token albo certyfikat
+        $('#node-input-metoda')
+          .on('change', function () {
+            const cert = $(this).val() === 'cert';
+            $('.afya-ksef-token').toggle(!cert);
+            $('.afya-ksef-cert').toggle(cert);
+          })
+          .trigger('change');
+
+        // --- pliki .crt / .key: wczytane w przeglądarce, zapisane jako credentials
+        const creds = this.credentials || {};
+        const fileState = { cert: !!creds.cert, klucz: !!creds.has_klucz };
+        const showFile = function (which) {
+          const name = $('#node-input-' + (which === 'cert' ? 'nazwaCert' : 'nazwaKlucza')).val();
+          const info = $('#afya-ksef-' + which + '-info');
+          info.removeClass('ok err');
+          if (fileState[which] === 'err') {
+            info.addClass('err').text(T('readErr'));
+          } else if (fileState[which]) {
+            info.addClass('ok').html('<i class="fa fa-check"></i> ' + esc(name || '') + ' ' + esc(T('loaded')));
+          } else {
+            info.text(T('notLoaded'));
+          }
+        };
+        ['cert', 'klucz'].forEach(function (which) {
+          $('#afya-ksef-' + which + '-btn').on('click', function (e) {
+            e.preventDefault();
+            $('#afya-ksef-' + which + '-file').val('').trigger('click');
+          });
+          $('#afya-ksef-' + which + '-file').on('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+            readKeyFile(file, function (err, content) {
+              if (err || !content) {
+                fileState[which] = 'err';
+              } else {
+                $('#node-input-' + which).val(content);
+                $('#node-input-' + (which === 'cert' ? 'nazwaCert' : 'nazwaKlucza')).val(file.name);
+                fileState[which] = true;
+              }
+              showFile(which);
+              summary();
+            });
+          });
+          showFile(which);
+        });
+
+        // --- strona: adres liczony z httpNodeRoot, np. http://node-red:1880/afya/ksef
+        const pageUrl = function () {
+          const root = String((RED.settings && RED.settings.httpNodeRoot) || '/').replace(/\/+$/, '');
+          const p = String($('#node-input-sciezka').val() || '').trim().replace(/^\/+|\/+$/g, '');
+          return location.origin + root + '/' + p;
+        };
+        const tokenLink = function () {
+          const token = String($('#node-input-tokenStrony').val() || '').trim();
+          return token ? pageUrl() + '?token=' + encodeURIComponent(token) : '';
+        };
+        const refreshPage = function () {
+          const on = $('#node-input-strona').is(':checked');
+          $('.afya-ksef-page').toggle(on);
+          $('#afya-ksef-url').text(pageUrl()).attr('href', pageUrl());
+          const link = tokenLink();
+          $('#afya-ksef-token-link').text(link).attr('href', link);
+          $('.afya-ksef-token-row').toggle(on && !!link);
+        };
+        $('#node-input-strona').on('change', refreshPage);
+        $('#node-input-sciezka, #node-input-tokenStrony').on('change keyup', refreshPage);
+        $('#afya-ksef-token-gen').on('click', function (e) {
+          e.preventDefault();
+          const bytes = new Uint8Array(24);
+          crypto.getRandomValues(bytes);
+          const token = btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          $('#node-input-tokenStrony').val(token).trigger('change');
+        });
+        $('#afya-ksef-token-copy').on('click', function (e) {
+          e.preventDefault();
+          const link = tokenLink();
+          if (link && RED.clipboard && RED.clipboard.copyText) RED.clipboard.copyText(link, $(this), T('linkCopied'));
+          else if (link && navigator.clipboard) navigator.clipboard.writeText(link);
+        });
+        refreshPage();
+
+        $('#node-input-przychody')
+          .on('change', function () {
+            $('.afya-ksef-revenue').toggle(this.checked);
+          })
+          .trigger('change');
+        $('#node-input-koszty')
+          .on('change', function () {
+            $('.afya-ksef-cost').toggle(this.checked);
+          })
+          .trigger('change');
+        // starsze węzły nie mają pól przelewów – domyślnie włączone, brutto, kropka
+        if (this.przelewy === undefined) $('#node-input-przelewy').prop('checked', true);
+        if (!this.kwotaPrzelewu) $('#node-input-kwotaPrzelewu').val('brutto');
+        if (!this.separator) $('#node-input-separator').val('.');
+        $('#node-input-przelewy')
+          .on('change', function () {
+            $('.afya-ksef-transfer').toggle(this.checked);
+          })
+          .trigger('change');
+
+        const summary = function () {
+          const nip = String($('#node-input-nip').val() || '').replace(/[\s-]/g, '');
+          const cert = $('#node-input-metoda').val() === 'cert';
+          const env = $('#node-input-srodowisko option:selected').text();
+          let text = nipOk(nip)
+            ? T('sLogin', { m: esc(cert ? T('methodCert') : T('methodToken')), n: esc(nip), e: esc(env) })
+            : T('sNoNip');
+          text += '<br>' + T('sMonths', {
+            m: $('#node-input-poprzedni').is(':checked') ? T('sThisPrev') : T('sThis'),
+            b: esc($('#node-input-typDaty option:selected').text()),
+            a: esc($('#node-input-kwoty option:selected').text()),
+          });
+          const tail = $('#node-input-zSuma').is(':checked') ? ' | %miesiac%: %suma%' : '';
+          if ($('#node-input-przychody').is(':checked')) {
+            text += '<br>' + T('sRevenue') + '<br><code>' + esc(($('#node-input-szablonPrzychody').val() || DEFAULT_REVENUE) + tail) + '</code>';
+          } else {
+            text += '<br>' + T('sNoRevenue');
+          }
+          if ($('#node-input-koszty').is(':checked')) {
+            text += '<br>' + T('sCost') + '<br><code>' + esc(($('#node-input-szablonKoszty').val() || DEFAULT_COST) + tail) + '</code>';
+          } else {
+            text += '<br>' + T('sNoCost');
+          }
+          text += '<br>' + T('sBoth');
+          if ($('#node-input-bezPl').is(':checked')) text += '<br>' + T('sBezPl');
+          text += '<br>' + ($('#node-input-przelewy').is(':checked')
+            ? T('sTransfer', {
+              a: esc($('#node-input-kwotaPrzelewu').val() === 'netto' ? 'netto' : 'brutto'),
+              s: $('#node-input-separator').val() === ',' ? '1518,44' : '1518.44',
+            })
+            : T('sNoTransfer'));
+          if ($('#node-input-strona').is(':checked')) {
+            const pw = !!$('#node-input-hasloStrony').val();
+            const tk = !!String($('#node-input-tokenStrony').val() || '').trim();
+            text += '<br>' + T('sPage') + ' <code>' + esc(pageUrl()) + '</code> – ' +
+              (pw && tk ? T('sPwToken') : pw ? T('sPw') : tk ? T('sToken') : T('sOff')) + '.';
+          }
+          const key = plainKey(variable.typedInput('value'));
+          text += '<br>' + (key
+            ? T('sVar', { v: '<code>' + variable.typedInput('type') + '.' + esc(key) + '</code>' })
+            : T('sNoVar'));
+          $('#afya-ksef-summary').html(text);
+        };
+        $('#node-input-nip, #node-input-szablonPrzychody, #node-input-szablonKoszty').on('change keyup', summary);
+        $('#node-input-srodowisko, #node-input-metoda, #node-input-kwoty, #node-input-typDaty').on('change', summary);
+        $('#node-input-przelewy, #node-input-kwotaPrzelewu, #node-input-separator').on('change', summary);
+        $('#node-input-poprzedni, #node-input-przychody, #node-input-koszty, #node-input-zSuma, #node-input-bezPl, #node-input-strona')
+          .on('change', summary);
+        $('#node-input-sciezka, #node-input-tokenStrony, #node-input-hasloStrony').on('change keyup', summary);
+        variable.on('change', summary);
+        $('#node-input-lang').on('change', function () {
+          T = afyaApplyLang(form, TEXTS, $(this).val());
+          showFile('cert');
+          showFile('klucz');
+          refreshPage();
+          summary();
+        });
+        summary();
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="afya-ksef">
+  <div class="afya-form">
+    <div class="form-row">
+      <label for="node-input-name"><i class="fa fa-tag"></i> <span data-t="name">Name</span></label>
+      <input type="text" id="node-input-name" data-t-ph="namePh" placeholder="e.g. KSeF – clinic" style="width: 65%;">
+    </div>
+    <div class="form-row">
+      <label for="node-input-lang"><i class="fa fa-language"></i> <span data-t="lang">Labels</span></label>
+      <select id="node-input-lang" style="width: 65%;">
+        <option value="auto">system language</option>
+        <option value="en">English</option>
+        <option value="pl">Polski</option>
+      </select>
+    </div>
+
+    <div class="afya-section"><i class="fa fa-university"></i> <span data-t="secAccount">KSeF account</span></div>
+    <div class="form-row">
+      <label for="node-input-srodowisko"><i class="fa fa-server"></i> <span data-t="env">Environment</span></label>
+      <select id="node-input-srodowisko" style="width: 65%;">
+        <option value="prod" data-t="envProd">Production (real invoices)</option>
+        <option value="demo" data-t="envDemo">Demo (pre-production)</option>
+        <option value="test" data-t="envTest">Test</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="node-input-nip"><i class="fa fa-building"></i> <span data-t="nip">Company NIP</span></label>
+      <input type="text" id="node-input-nip" data-t-ph="nipPh" placeholder="10 digits, e.g. 5265877635" autocomplete="off" style="width: 65%;">
+    </div>
+    <div class="form-row">
+      <label for="node-input-metoda"><i class="fa fa-sign-in"></i> <span data-t="method">Log in with</span></label>
+      <select id="node-input-metoda" style="width: 65%;">
+        <option value="token" data-t="methodToken">KSeF token</option>
+        <option value="cert" data-t="methodCert">KSeF certificate (.crt + .key)</option>
+      </select>
+    </div>
+
+    <div class="form-row afya-ksef-token">
+      <label for="node-input-token"><i class="fa fa-key"></i> <span data-t="token">KSeF token</span></label>
+      <input type="password" id="node-input-token" autocomplete="new-password" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-ksef-token" data-t="tokenHint">Generate it in <i>Aplikacja Podatnika KSeF</i> → <i>Tokeny</i>.</div>
+
+    <div class="form-row afya-ksef-cert">
+      <label><i class="fa fa-certificate"></i> <span data-t="cert">Certificate</span></label>
+      <button type="button" id="afya-ksef-cert-btn" class="red-ui-button"><i class="fa fa-upload"></i> <span data-t="choose">Choose file…</span></button>
+      <span id="afya-ksef-cert-info" class="afya-file-info"></span>
+      <input type="file" id="afya-ksef-cert-file" accept=".crt,.cer,.pem,.der" style="display: none;">
+      <input type="hidden" id="node-input-cert">
+      <input type="hidden" id="node-input-nazwaCert">
+    </div>
+    <div class="form-row afya-ksef-cert">
+      <label><i class="fa fa-lock"></i> <span data-t="key">Private key</span></label>
+      <button type="button" id="afya-ksef-klucz-btn" class="red-ui-button"><i class="fa fa-upload"></i> <span data-t="choose">Choose file…</span></button>
+      <span id="afya-ksef-klucz-info" class="afya-file-info"></span>
+      <input type="file" id="afya-ksef-klucz-file" accept=".key,.pem,.der,.p8" style="display: none;">
+      <input type="hidden" id="node-input-klucz">
+      <input type="hidden" id="node-input-nazwaKlucza">
+    </div>
+    <div class="form-row afya-ksef-cert">
+      <label for="node-input-hasloKlucza"><i class="fa fa-unlock-alt"></i> <span data-t="keyPw">Key password</span></label>
+      <input type="password" id="node-input-hasloKlucza" autocomplete="new-password" style="width: 65%;">
+    </div>
+    <div class="form-row afya-ksef-cert">
+      <label for="node-input-identyfikator"><i class="fa fa-id-card-o"></i> <span data-t="identify">Identify by</span></label>
+      <select id="node-input-identyfikator" style="width: 65%;">
+        <option value="certificateSubject" data-t="idSubject">certificate subject (NIP / PESEL)</option>
+        <option value="certificateFingerprint" data-t="idFingerprint">certificate fingerprint (SHA-256)</option>
+      </select>
+    </div>
+    <div class="afya-hint afya-ksef-cert" data-t="certHint">KSeF certificate of type Uwierzytelnianie: the .crt file, the .key file and its password.</div>
+    <div class="afya-hint" data-t="credHint">Stored as Node-RED credentials – never exported with the flow.</div>
+
+    <div class="afya-section"><i class="fa fa-list-alt"></i> <span data-t="secInvoices">Invoices</span></div>
+    <div class="form-row">
+      <label for="node-input-kwoty"><i class="fa fa-money"></i> <span data-t="amounts">Amounts</span></label>
+      <select id="node-input-kwoty" style="width: 65%;">
+        <option value="netto" data-t="amNet">net (netto)</option>
+        <option value="brutto" data-t="amGross">gross (brutto)</option>
+        <option value="oba" data-t="amBoth">both (net, VAT, gross)</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="node-input-typDaty"><i class="fa fa-calendar"></i> <span data-t="monthBy">Month by</span></label>
+      <select id="node-input-typDaty" style="width: 65%;">
+        <option value="Issue" data-t="byIssue">issue date</option>
+        <option value="PermanentStorage" data-t="byKsef">date received in KSeF</option>
+      </select>
+    </div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-poprzedni">
+      <label for="node-input-poprzedni" data-t="prev">Also check the previous month (invoices that arrive late)</label>
+    </div>
+    <div class="afya-hint" data-t="limitHint">KSeF allows 20 invoice queries per hour – inject every 1 h.</div>
+
+    <div class="afya-section"><i class="fa fa-arrow-circle-down"></i> <span data-t="secRevenue">New revenue (sales invoice)</span></div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-przychody">
+      <label for="node-input-przychody" data-t="sendRevenue">Send info about a new sales invoice</label>
+    </div>
+    <div class="form-row afya-ksef-revenue">
+      <label for="node-input-szablonPrzychody"><i class="fa fa-commenting"></i> <span data-t="text">Text</span></label>
+      <input type="text" id="node-input-szablonPrzychody" placeholder="Przychód %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-ksef-revenue">
+      <code>%kwota%</code> <code>%netto%</code> <code>%vat%</code> <code>%brutto%</code> <code>%kontrahent%</code> <code>%nip%</code>
+      <code>%numer%</code> <code>%ksef%</code> <code>%data%</code> <code>%typ%</code> <code>%waluta%</code> <code>%miesiac%</code>
+      <code>%suma%</code> <code>%firma%</code> · <span data-t="output">output</span>: <code>payload.tekstPrzychody</code>
+    </div>
+
+    <div class="afya-section"><i class="fa fa-arrow-circle-up"></i> <span data-t="secCost">New cost (purchase invoice)</span></div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-koszty">
+      <label for="node-input-koszty" data-t="sendCost">Send info about a new purchase invoice</label>
+    </div>
+    <div class="form-row afya-ksef-cost">
+      <label for="node-input-szablonKoszty"><i class="fa fa-commenting"></i> <span data-t="text">Text</span></label>
+      <input type="text" id="node-input-szablonKoszty" placeholder="Koszt %kwota% – %kontrahent%, FV %numer%, KSeF %ksef%" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-ksef-cost">
+      + <code>%przelew%</code> <code>%konto%</code> <code>%termin%</code> · <span data-t="output">output</span>: <code>payload.tekstKoszty</code>
+    </div>
+
+    <div class="afya-section"><i class="fa fa-mobile"></i> SMS</div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-bezPl">
+      <label for="node-input-bezPl" data-t="bezPl">Without Polish letters (160 instead of 70 characters per SMS)</label>
+    </div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-zSuma">
+      <label for="node-input-zSuma" data-t="zSuma">Append the month totals</label>
+    </div>
+    <div class="afya-hint" data-t="bothHint">Both texts together, one line each: <code>payload.tekst</code> – empty when nothing is new.</div>
+
+    <div class="afya-section"><i class="fa fa-bank"></i> <span data-t="secTransfer">Transfers (purchase invoices)</span></div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-przelewy">
+      <label for="node-input-przelewy" data-t="transfers">Read bank account, due date and split payment from purchase invoices</label>
+    </div>
+    <div class="form-row afya-ksef-transfer">
+      <label for="node-input-kwotaPrzelewu"><i class="fa fa-money"></i> <span data-t="transferAmount">Transfer amount</span></label>
+      <select id="node-input-kwotaPrzelewu" style="width: 65%;">
+        <option value="brutto" data-t="taGross">gross (brutto)</option>
+        <option value="netto" data-t="taNet">net (netto)</option>
+      </select>
+    </div>
+    <div class="form-row afya-ksef-transfer">
+      <label for="node-input-separator"><i class="fa fa-copy"></i> <span data-t="separator">Copied amount</span></label>
+      <select id="node-input-separator" style="width: 65%;">
+        <option value="." data-t="sepDot">with a dot – 1518.44</option>
+        <option value="," data-t="sepComma">with a comma – 1518,44</option>
+      </select>
+    </div>
+    <div class="afya-hint afya-ksef-transfer" data-t="transferHint">The page shows Do przelewu under the costs.</div>
+
+    <div class="afya-section"><i class="fa fa-table"></i> <span data-t="secPage">Invoice page</span></div>
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-strona">
+      <label for="node-input-strona" data-t="showPage">Show a web page with the month</label>
+    </div>
+    <div class="form-row afya-ksef-page">
+      <label for="node-input-tytulStrony"><i class="fa fa-header"></i> <span data-t="pageTitle">Page title</span></label>
+      <input type="text" id="node-input-tytulStrony" data-t-ph="pageTitlePh" placeholder="e.g. Clinic – invoices (empty = company name)" style="width: 65%;">
+    </div>
+    <div class="form-row afya-ksef-page">
+      <label for="node-input-sciezka"><i class="fa fa-link"></i> <span data-t="pagePath">Page path</span></label>
+      <input type="text" id="node-input-sciezka" placeholder="afya/ksef" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-ksef-page"><span data-t="pathHint">Address:</span>
+      <a id="afya-ksef-url" target="_blank" rel="noopener"></a> <span data-t="afterDeploy">(works after deploy)</span></div>
+    <div class="form-row afya-ksef-page">
+      <label for="node-input-hasloStrony"><i class="fa fa-key"></i> <span data-t="pagePassword">Page password</span></label>
+      <input type="password" id="node-input-hasloStrony" autocomplete="new-password" style="width: 65%;">
+    </div>
+    <div class="afya-hint afya-ksef-page" data-t="pwHint">Login form, then the browser stays logged in for 30 days.</div>
+    <div class="form-row afya-ksef-page">
+      <label for="node-input-tokenStrony"><i class="fa fa-ticket"></i> <span data-t="pageToken">Access token</span></label>
+      <input type="text" id="node-input-tokenStrony" data-t-ph="pageTokenPh" placeholder="optional – link without logging in" autocomplete="off" style="width: calc(65% - 92px);">
+      <button type="button" id="afya-ksef-token-gen" class="red-ui-button" style="margin-left: 4px;"><i class="fa fa-random"></i> <span data-t="generate">Generate</span></button>
+    </div>
+    <div class="afya-hint afya-ksef-page" data-t="pageTokenHint">The link below opens the page without logging in.</div>
+    <div class="afya-hint afya-ksef-token-row"><a id="afya-ksef-token-link" target="_blank" rel="noopener" style="word-break: break-all;"></a>
+      <button type="button" id="afya-ksef-token-copy" class="red-ui-button red-ui-button-small" style="margin-left: 6px;"><i class="fa fa-copy"></i> <span data-t="copy">Copy</span></button></div>
+
+    <div class="afya-section"><i class="fa fa-database"></i> <span data-t="secVar">Context variable</span></div>
+    <div class="form-row">
+      <label for="node-input-variableName"><i class="fa fa-globe"></i> <span data-t="variable">Variable</span></label>
+      <input type="text" id="node-input-variableName" data-t-ph="variablePh" placeholder="optional, e.g. ksef_clinic" style="width: 65%;">
+      <input type="hidden" id="node-input-scope">
+    </div>
+    <div class="afya-hint" data-t="varHint">Optional. Keeps the last <code>msg.payload</code> – choose <b>global</b> to read it from any flow.</div>
+
+    <div class="afya-summary"><i class="fa fa-info-circle"></i><span id="afya-ksef-summary"></span></div>
+
+    <div class="afya-dd">
+      <span data-t="partOf">part of</span>
+      <a href="https://dobry.doctor/" target="_blank" rel="noopener" title="dobry.doctor">
+        <img src="resources/node-red-contrib-afya-ksef/dd-logo.svg" alt="dobry.doctor">
+      </a>
+    </div>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="afya-ksef">
+  <p>Logs in to <b>KSeF</b> (Krajowy System e-Faktur – the Polish National e-Invoice System, API 2.0) with a
+    <b>KSeF token</b> or a <b>KSeF certificate</b>, reads this month's invoices – <b>sales = revenue</b> and
+    <b>purchases = costs</b> – and tells you <b>which invoices are new</b>, with their KSeF numbers.
+    The output is ready for an SMS gateway; an optional web page shows both journals with totals.</p>
+
+  <h3>Inputs</h3>
+  <p>Every message starts one check – connect an <i>inject</i> repeated every hour. KSeF allows only
+    <b>20 invoice queries per hour</b>; one check makes 2 (4 with the previous month), so do not check more
+    often than every 15 minutes. After a <code>429</code> the node waits as long as KSeF asks.</p>
+  <dl class="message-properties">
+    <dt class="optional">test <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> – when nothing is new, the latest sales and purchase invoice are reported as new,
+      to test the SMS path (only the kinds that are switched on).</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload.ok <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> – read successfully, <code>false</code> – error (description in <code>payload.blad</code>).</dd>
+    <dt>payload.nowe, payload.nowePrzychody, payload.noweKoszty <span class="property-type">array</span></dt>
+    <dd>Invoices that were not there at the previous check (all, sales only, purchases only).</dd>
+    <dt>payload.tekstPrzychody <span class="property-type">string</span></dt>
+    <dd>Ready SMS text about new sales invoices (template <i>New revenue</i>), one line per invoice; empty when
+      nothing is new or the option is off.</dd>
+    <dt>payload.tekstKoszty <span class="property-type">string</span></dt>
+    <dd>Ready SMS text about new purchase invoices (template <i>New cost</i>).</dd>
+    <dt>payload.tekst <span class="property-type">string</span></dt>
+    <dd>Both texts together (revenue first, then costs); empty when nothing is new.</dd>
+    <dt>payload.przychody, payload.koszty <span class="property-type">array</span></dt>
+    <dd>This month's journal: <code>ksef, numer, data, otrzymana, kontrahent, nipKontrahenta, netto, vat, brutto,
+      vatPln, waluta, typ, korekta, miesiac</code>. <code>ksef</code> is the KSeF number, <code>numer</code> the
+      seller's invoice number.</dd>
+    <dt>payload.sumy <span class="property-type">object</span></dt>
+    <dd>Totals per currency: <code>{ przychody: { PLN: { ile, netto, vat, brutto } }, koszty: {…}, wynik: {…} }</code>
+      (<code>wynik</code> = revenue − costs).</dd>
+    <dt>payload.miesiace <span class="property-type">object</span></dt>
+    <dd>The checked months (<code>"2026-10"</code>, <code>"2026-11"</code>), each with its journal and totals.</dd>
+    <dt>payload.koszty[].platnosc <span class="property-type">object</span></dt>
+    <dd>With <i>Transfers</i> on: data from the purchase invoice XML – <code>konta</code> (<code>nr, czytelny, bank, swift,
+      poprawny</code>), <code>kontaFaktora, termin, forma, zaplacono, dataZaplaty, mpp, link, doZaplaty</code>.</dd>
+    <dt>payload.pierwszyOdczyt <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> on the very first check – invoices are only remembered, <code>nowe</code> is empty.</dd>
+  </dl>
+
+  <h3>Log in</h3>
+  <p><b>KSeF token</b> – generated in <i>Aplikacja Podatnika KSeF</i> (Tokeny); reading invoices needs only the
+    permission <i>przeglądanie faktur</i> (<code>InvoiceRead</code>). <b>KSeF certificate</b> – type
+    <i>Uwierzytelnianie</i>: upload the <code>.crt</code> and <code>.key</code> files and enter the key password;
+    the node signs the KSeF login request (XAdES) itself. A <code>.p12/.pfx</code> file must be split first:
+    <code>openssl pkcs12 -in cert.p12 -clcerts -nokeys -out cert.crt</code> and
+    <code>openssl pkcs12 -in cert.p12 -nocerts -out cert.key</code>.</p>
+
+  <h3>Invoice page</h3>
+  <p>With <i>Show a web page</i> the node serves <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code>
+    (under <code>httpNodeRoot</code>): totals of revenue, costs and the result, and two tables like a journal –
+    date, invoice number, counterparty with NIP, the <b>KSeF number</b> and amounts (net, gross or both) with a
+    total row. Under the costs, <b>Do przelewu</b> lists each purchase invoice with the recipient, bank account,
+    amount, title and due date (overdue, paid, split payment marked) – every value has a <b>copy</b> button, and a
+    click on an amount in the tables copies it as <code>1518.44</code> (or <code>1518,44</code>). Copying works over
+    plain http in the local network too. Arrows switch between the stored months (up to 13). Access: page password
+    and/or access token (<code>?token=…</code>); without both the page stays off.</p>
+
+  <h3>Details</h3>
+  <p>Seen invoices and the journal are saved in <code>~/.node-red/afya-ksef/</code>, so a restart does not cause
+    duplicate SMS. <i>Month by</i>: <i>issue date</i> – the invoice belongs to the month it was issued in;
+    <i>date received in KSeF</i> – the month the KSeF number was given (for costs, this is the legal date of
+    receipt). Pass only a non-empty text to the SMS gateway – a <i>switch</i> (“is not empty”) on
+    <code>payload.tekstPrzychody</code> and <code>payload.tekstKoszty</code>.</p>
+  <p>Ready flows: <b>Menu → Import → Examples → node-red-contrib-afya-ksef</b>.</p>
+
+  <h3>Polski</h3>
+  <p>Loguje się do KSeF tokenem albo certyfikatem KSeF (.crt + .key + hasło), czyta faktury bieżącego miesiąca
+    (opcjonalnie też poprzedniego): sprzedaż = przychody, zakupy = koszty. Kwoty netto, brutto albo oba.
+    Gotowy tekst SMS o nowych fakturach: przychody w <code>payload.tekstPrzychody</code>, koszty w
+    <code>payload.tekstKoszty</code>, oba w <code>payload.tekst</code> (puste, gdy nic nowego); w tekście numer
+    faktury i numer KSeF. <code>msg.test = true</code> – test SMS. Pierwszy odczyt tylko zapamiętuje faktury.
+    KSeF pozwala na 20 zapytań o faktury na godzinę – sprawdzaj co godzinę.</p>
+  <p><b>Strona z fakturami</b> – dwie tabele jak w dzienniku (przychody i koszty) z numerami KSeF, sumami
+    i wynikiem miesiąca, a pod kosztami <b>Do przelewu</b>: odbiorca, konto, kwota (brutto albo netto, z kropką
+    albo przecinkiem) i tytuł – wszystko z przyciskiem <i>kopiuj</i>. Dostęp po haśle albo z linku z tokenem.</p>
+
+  <p><small>Marcin Chuć · MIT · <a href="https://dobry.doctor/" target="_blank" rel="noopener">dobry.doctor</a> ·
+    unofficial, not affiliated with the Ministry of Finance</small></p>
+</script>

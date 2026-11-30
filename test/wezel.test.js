@@ -1,0 +1,266 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { atrapaKsef, certyfikat, fakturyTestowe, faktura, xmlFaktury, MY, PACJENT, DOSTAWCA, PRAD } = require('./fixtures/atrapa');
+
+/** Minimalny „RED” wystarczający do uruchomienia węzła bez Node-RED. */
+function uruchomWezel({ credentials = { token: 'ksef-token-123' }, config = {}, userDir } = {}) {
+  userDir = userDir || fs.mkdtempSync(path.join(os.tmpdir(), 'afya-ksef-'));
+  let Konstruktor;
+  const kontekst = { global: new Map(), flow: new Map() };
+  const sklep = (m) => ({
+    get: (k, s) => m.get(`${s || 'default'}::${k}`),
+    set: (k, v, s) => m.set(`${s || 'default'}::${k}`, v),
+  });
+  const stack = [];
+  const dodaj = (method) => (sciezka, handle) => stack.push({ route: { path: sciezka, methods: { [method]: true }, stack: [{ handle }] } });
+  const RED = {
+    settings: { userDir },
+    httpNode: { _router: { stack }, get: dodaj('get'), post: dodaj('post') },
+    util: {
+      parseContextStore(key) {
+        const m = /^#:\((\S+?)\)::(.*)$/.exec(key);
+        return m ? { store: m[1], key: m[2] } : { key };
+      },
+      cloneMessage: (v) => (v === undefined ? v : structuredClone(v)),
+    },
+    nodes: {
+      createNode(node, cfg) {
+        node.id = cfg.id;
+        node.credentials = credentials;
+        node.handlers = {};
+        node.statusy = [];
+        node.ostrzezenia = [];
+        node.on = (zdarzenie, fn) => (node.handlers[zdarzenie] = fn);
+        node.status = (s) => node.statusy.push(s);
+        node.warn = (w) => node.ostrzezenia.push(w);
+        node.error = (e) => node.ostrzezenia.push(e);
+        node.context = () => ({ global: sklep(kontekst.global), flow: sklep(kontekst.flow) });
+      },
+      registerType(nazwa, ctor, opcje) {
+        assert.equal(nazwa, 'afya-ksef');
+        assert.deepEqual(Object.keys(opcje.credentials), ['token', 'cert', 'klucz', 'hasloKlucza', 'hasloStrony', 'tokenStrony']);
+        Konstruktor = ctor;
+      },
+    },
+  };
+  delete require.cache[require.resolve('../afya-ksef.js')];
+  require('../afya-ksef.js')(RED);
+  const node = new Konstruktor({ id: 'n1', nip: MY.nip, srodowisko: 'test', ...config });
+  node.wyslij = (msg) => new Promise((resolve, reject) => node.handlers.input(msg, resolve, (err) => err && reject(err)));
+  return { node, userDir, RED, kontekst };
+}
+
+function podmienFetch(t, a) {
+  const prawdziwy = globalThis.fetch;
+  t.after(() => (globalThis.fetch = prawdziwy));
+  globalThis.fetch = a.fetch;
+}
+
+test('węzeł: pierwszy odczyt cichy, potem tylko nowe faktury; teksty przychodów i kosztów; zapis stanu', async (t) => {
+  const { biez, poprz, lista } = fakturyTestowe();
+  const a = atrapaKsef({ faktury: [...lista], statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node, userDir, kontekst } = uruchomWezel({ config: { variableName: 'ksef_klinika', scope: 'global' } });
+
+  let msg = await node.wyslij({});
+  let p = msg.payload;
+  assert.equal(p.ok, true, p.blad);
+  assert.equal(p.pierwszyOdczyt, true);
+  assert.deepEqual(p.nowe, []);
+  assert.equal(p.tekst, '');
+  assert.equal(p.firma, MY.nazwa);
+  assert.equal(p.miesiac, biez);
+  assert.deepEqual(Object.keys(p.miesiace), [poprz, biez]);
+  assert.deepEqual(p.przychody.map((f) => f.numer), [`FV/1/${biez}`, `FV/2/${biez}`]);
+  assert.deepEqual(p.koszty.map((f) => f.numer), ['HM/77/2026']);
+  assert.deepEqual(p.sumy.przychody.PLN, { ile: 2, netto: 1234.5, vat: 133.94, brutto: 1368.44 });
+  assert.deepEqual(p.sumy.wynik.PLN, { netto: 734.5, vat: 18.94, brutto: 753.44 });
+  assert.deepEqual(p.miesiace[poprz].koszty.map((f) => f.numer), ['E/2026/0099']); // wystawiona w poprzednim miesiącu
+  assert.equal(p.zapytan, 4); // 2 miesiące × (sprzedaż + zakupy)
+  assert.deepEqual(kontekst.global.get('default::ksef_klinika').miesiac, biez);
+
+  const stan = JSON.parse(fs.readFileSync(path.join(userDir, 'afya-ksef', 'n1.json'), 'utf8'));
+  assert.equal(stan.widziane.length, 5);
+  assert.equal(stan.nip, MY.nip);
+
+  // bez zmian → nic nowego
+  msg = await node.wyslij({});
+  assert.deepEqual(msg.payload.nowe, []);
+  assert.equal(msg.payload.pierwszyOdczyt, false);
+  assert.match(node.statusy.at(-1).text, /^ok, nothing new/);
+
+  // nowa faktura kosztowa i nowa sprzedaż
+  a.stan.faktury.push(
+    faktura({ ksef: `${DOSTAWCA.nip}-${biez.replace('-', '')}20-0200000000FF-06`, numer: 'HM/80/2026', data: `${biez}-03`, sprzedawca: DOSTAWCA, nabywca: MY, netto: 100, brutto: 123 }),
+    faktura({ ksef: `${MY.nip}-${biez.replace('-', '')}20-0100000000GG-07`, numer: `FV/3/${biez}`, data: `${biez}-03`, sprzedawca: MY, nabywca: PACJENT, netto: 50, brutto: 54 }),
+  );
+  msg = await node.wyslij({});
+  p = msg.payload;
+  assert.deepEqual(p.nowe.map((f) => f.numer).sort(), [`FV/3/${biez}`, 'HM/80/2026']);
+  assert.equal(p.tekstPrzychody, `Przychód 50,00 zł netto – ${PACJENT.nazwa}, FV FV/3/${biez}, KSeF ${MY.nip}-${biez.replace('-', '')}20-0100000000GG-07`);
+  assert.equal(p.tekstKoszty, `Koszt 100,00 zł netto – ${DOSTAWCA.nazwa}, FV HM/80/2026, KSeF ${DOSTAWCA.nip}-${biez.replace('-', '')}20-0200000000FF-06`);
+  assert.equal(p.tekst, `${p.tekstPrzychody}\n${p.tekstKoszty}`);
+  assert.match(node.statusy.at(-1).text, /^new: revenue 1, costs 1/);
+  assert.equal(p.zapytan, 4);
+  // token dostępu z pamięci – logowanie tylko raz na trzy sprawdzenia
+  assert.equal(a.stan.wywolania.filter((w) => w === 'POST /auth/challenge').length, 1);
+});
+
+test('węzeł: restart nie powoduje powtórki SMS; msg.test; brutto, sumy w SMS, bez polskich znaków', async (t) => {
+  const { biez } = fakturyTestowe();
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const pierwszy = uruchomWezel({ config: { kwoty: 'brutto', zSuma: true, bezPl: true, poprzedni: false } });
+  await pierwszy.node.wyslij({});
+
+  const { node } = uruchomWezel({ userDir: pierwszy.userDir, config: { kwoty: 'brutto', zSuma: true, bezPl: true, poprzedni: false } });
+  let msg = await node.wyslij({});
+  assert.equal(msg.payload.pierwszyOdczyt, false);
+  assert.deepEqual(msg.payload.nowe, []);
+  assert.equal(msg.payload.zapytan, 2); // tylko bieżący miesiąc
+
+  msg = await node.wyslij({ test: true });
+  const p = msg.payload;
+  assert.equal(p.nowe.length, 2); // najnowsza sprzedaż i najnowszy zakup
+  const mm = `${biez.slice(5)}.${biez.slice(0, 4)}`;
+  assert.equal(
+    p.tekstPrzychody,
+    `Przychod 288,44 zl brutto - ${PACJENT.nazwa}, FV FV/2/${biez}, KSeF ${MY.nip}-${biez.replace('-', '')}02-0100000000BB-02 | ${mm}: przychody 1 368,44 zl, koszty 615,00 zl, wynik 753,44 zl brutto`,
+  );
+  assert.match(p.tekstKoszty, /^Koszt 615,00 zl brutto - Hurtownia Medyczna Sp\. z o\.o\., FV HM\/77\/2026, KSeF /);
+  assert.match(p.tekst, /^[\x20-\x7e\n]+$/);
+});
+
+test('węzeł: wyłączone info o kosztach – teksty puste, faktury nadal w nowe', async (t) => {
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node } = uruchomWezel({ config: { koszty: false } });
+  await node.wyslij({});
+  const msg = await node.wyslij({ test: true });
+  assert.equal(msg.payload.nowe.length, 1);
+  assert.equal(msg.payload.noweKoszty.length, 0);
+  assert.equal(msg.payload.tekstKoszty, '');
+  assert.notEqual(msg.payload.tekstPrzychody, '');
+});
+
+test('węzeł: miesiąc wg daty otrzymania w KSeF', async (t) => {
+  const { biez } = fakturyTestowe();
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node } = uruchomWezel({ config: { typDaty: 'PermanentStorage' } });
+  const msg = await node.wyslij({});
+  // faktura za prąd wystawiona w poprzednim miesiącu, otrzymana w bieżącym → koszt bieżącego miesiąca
+  assert.deepEqual(msg.payload.koszty.map((f) => f.numer).sort(), ['E/2026/0099', 'HM/77/2026']);
+  assert.ok(a.stan.zapytania.every((z) => z.dateRange.dateType === 'PermanentStorage'));
+  assert.equal(msg.payload.miesiac, biez);
+});
+
+test('węzeł: 429 – błąd i przerwa bez zapytań do KSeF; brak NIP-u; zły token', async (t) => {
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node } = uruchomWezel();
+  a.stan.wymus429 = 1;
+  let msg = await node.wyslij({});
+  assert.equal(msg.payload.ok, false);
+  assert.equal(msg.payload.status, 429);
+  assert.match(msg.payload.blad, /limit zapytań.*następna próba po \d{2}:\d{2}/);
+  const ile = a.stan.wywolania.length;
+  msg = await node.wyslij({});
+  assert.equal(msg.payload.ok, false);
+  assert.match(msg.payload.blad, /następna próba po/);
+  assert.equal(a.stan.wywolania.length, ile); // nie pytamy KSeF w czasie blokady
+
+  const bezNipu = uruchomWezel({ config: { nip: '' } });
+  assert.equal(bezNipu.node.statusy[0].text, 'set the company NIP');
+  msg = await bezNipu.node.wyslij({});
+  assert.match(msg.payload.blad, /Nieprawidłowy NIP/);
+
+  const zlyToken = uruchomWezel({ credentials: { token: 'zly' } });
+  msg = await zlyToken.node.wyslij({});
+  assert.match(msg.payload.blad, /Logowanie do KSeF nieudane \(450\)/);
+});
+
+test('węzeł: logowanie certyfikatem KSeF (.crt + .key + hasło)', async (t) => {
+  const p = certyfikat({ typ: 'ec', haslo: 'Klucz-123' });
+  const a = atrapaKsef({ certPem: p.crt, statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node } = uruchomWezel({ config: { metoda: 'cert' }, credentials: { cert: p.crt, klucz: p.key, hasloKlucza: 'Klucz-123' } });
+  const msg = await node.wyslij({});
+  assert.equal(msg.payload.ok, true, msg.payload.blad);
+  assert.equal(msg.payload.certyfikat.podmiot, 'Jan Kowalski');
+  assert.ok(a.stan.wywolania.includes('POST /auth/xades-signature'));
+
+  const zleHaslo = uruchomWezel({ config: { metoda: 'cert' }, credentials: { cert: p.crt, klucz: p.key, hasloKlucza: 'x' } });
+  assert.match((await zleHaslo.node.wyslij({})).payload.blad, /Nieprawidłowe hasło klucza/);
+});
+
+test('węzeł: strona rejestrowana pod ścieżką i sprzątana przy zamknięciu', async (t) => {
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node, RED } = uruchomWezel({ config: { strona: true, sciezka: '/afya/ksef/' }, credentials: { token: 'ksef-token-123', tokenStrony: 'abc' } });
+  assert.deepEqual(RED.httpNode._router.stack.map((w) => w.route.path), ['/afya/ksef', '/afya/ksef']);
+  await node.wyslij({});
+  const warstwa = RED.httpNode._router.stack[0];
+  const body = await new Promise((resolve) => {
+    const res = { status() { return this; }, set() { return this; }, send: resolve };
+    warstwa.route.stack[0].handle({ headers: {}, query: { token: 'abc' }, ip: '1.1.1.1', baseUrl: '', path: '/afya/ksef' }, res);
+  });
+  assert.match(body, /Przychody/);
+  assert.match(body, /HM\/77\/2026/);
+  await new Promise((r) => node.handlers.close(true, r));
+  assert.equal(RED.httpNode._router.stack.length, 0);
+});
+
+test('węzeł: dane do przelewu z XML faktur kosztowych – raz na fakturę, nowe najpierw, konto w SMS', async (t) => {
+  const { biez, lista } = fakturyTestowe();
+  const a = atrapaKsef({ faktury: [...lista], statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node, userDir } = uruchomWezel({
+    config: { szablonKoszty: 'Koszt %przelew% – %kontrahent%, konto %konto%, termin %termin%, FV %numer%' },
+  });
+  let p = (await node.wyslij({})).payload;
+  assert.equal(p.ok, true, p.blad);
+  assert.equal(p.pobranoFaktur, 2); // dwie faktury kosztowe (bieżący + poprzedni miesiąc)
+  assert.deepEqual(a.stan.pobraneXml.sort(), lista.filter((f) => f.buyer.identifier.value === MY.nip).map((f) => f.ksefNumber).sort());
+  assert.equal(p.koszty[0].platnosc.konta[0].nr, '61109010140000071219812874');
+  assert.equal(p.przychody[0].platnosc, undefined); // sprzedaży nie pobieramy
+
+  // drugi raz – z pamięci, bez pobierania
+  p = (await node.wyslij({})).payload;
+  assert.equal(p.pobranoFaktur, 0);
+  assert.equal(a.stan.pobraneXml.length, 2);
+  assert.equal(p.koszty[0].platnosc.konta[0].czytelny, '61 1090 1014 0000 0712 1981 2874');
+
+  // nowa faktura kosztowa → XML pobrany przed SMS-em
+  const nowa = faktura({ ksef: `${PRAD.nip}-${biez.replace('-', '')}21-0300000000HH-08`, numer: 'E/2026/0100', data: `${biez}-04`, sprzedawca: PRAD, nabywca: MY, netto: 100, brutto: 123 });
+  a.stan.faktury.push(nowa);
+  a.stan.xml[nowa.ksefNumber] = xmlFaktury(nowa, { termin: '2026-12-14' });
+  p = (await node.wyslij({})).payload;
+  assert.equal(p.tekstKoszty, `Koszt 123,00 zł – ${PRAD.nazwa}, konto 27 1140 2004 0000 3002 0135 5387, termin 14.12.2026, FV E/2026/0100`);
+  const stan = JSON.parse(fs.readFileSync(path.join(userDir, 'afya-ksef', 'n1.json'), 'utf8'));
+  assert.equal(Object.keys(stan.platnosci).length, 3);
+});
+
+test('węzeł: limit przy pobieraniu XML (429) nie psuje sprawdzenia; przelewy wyłączone – bez pobierania', async (t) => {
+  const a = atrapaKsef({ statusyWToku: 0 });
+  podmienFetch(t, a);
+  const { node } = uruchomWezel();
+  a.stan.wymus429Xml = 1;
+  let p = (await node.wyslij({})).payload;
+  assert.equal(p.ok, true);
+  assert.equal(p.pobranoFaktur, 0);
+  p = (await node.wyslij({})).payload; // przy następnym sprawdzeniu dociąga
+  assert.equal(p.pobranoFaktur, 2);
+
+  const b = atrapaKsef({ statusyWToku: 0 });
+  globalThis.fetch = b.fetch;
+  const bez = uruchomWezel({ config: { przelewy: false } });
+  p = (await bez.node.wyslij({})).payload;
+  assert.equal(p.pobranoFaktur, 0);
+  assert.equal(b.stan.pobraneXml.length, 0);
+});
