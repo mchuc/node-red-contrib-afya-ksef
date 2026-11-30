@@ -96,7 +96,7 @@ test('podgląd faktury: strony, pozycje, VAT, płatność, uwagi z podświetlon�
   const xml = xmlFaktury(f, { termin: '2026-11-16', opis: 'Do zapłaty 4 000,00 zł', zalacznik: 'Rata 1: 1 068,22 zł' });
   const html = podgladFaktury(xml, { ksef: 'K1', srodowisko: 'test' });
   assert.match(html, /<h1>Faktura VAT nr HM\/77\/2026<\/h1>/);
-  assert.match(html, /Sprzedawca[\s\S]*Hurtownia Medyczna Sp\. z o\.o\.[\s\S]*NIP 3225081610/);
+  assert.match(html, /Sprzedawca[\s\S]*Hurtownia Medyczna Sp\. z o\.o\.[\s\S]*NIP 5555555555/);
   assert.match(html, /Rękawiczki nitrylowe &amp; maseczki/);
   assert.match(html, /Należność ogółem<\/td><td class="n" colspan="2">5 068,22 zł/);
   assert.match(html, /Konto: <b class="ks">61 1090 1014 0000 0712 1981 2874<\/b>/);
@@ -104,7 +104,7 @@ test('podgląd faktury: strony, pozycje, VAT, płatność, uwagi z podświetlon�
   assert.match(html, /<dd>Do zapłaty <mark>4 000,00<\/mark> zł<\/dd>/);
   assert.match(html, /<h2>Załącznik<\/h2>[\s\S]*Harmonogram[\s\S]*<mark>1 068,22<\/mark>/);
   const skrot = require('crypto').createHash('sha256').update(Buffer.from(xml, 'utf8')).digest('base64url');
-  assert.ok(html.includes(`https://qr-test.ksef.mf.gov.pl/invoice/3225081610/02-11-2026/${skrot}`));
+  assert.ok(html.includes(`https://qr-test.ksef.mf.gov.pl/invoice/5555555555/02-11-2026/${skrot}`));
   assert.doesNotMatch(html, /<script/);
 
   const wzor = podgladFaktury(fs.readFileSync(path.join(__dirname, 'fixtures', 'fa3-wzor.xml'), 'utf8'), {});

@@ -11,9 +11,9 @@ const klient = (a, o = {}) =>
   new KlientKsef({ srodowisko: 'test', nip: MY.nip, metoda: 'token', token: 'ksef-token-123', fetch: a.fetch, czekaj: bezCzekania, ...o });
 
 test('NIP: suma kontrolna; adresy środowisk', () => {
-  assert.ok(poprawnyNip('5265877635'));
+  assert.ok(poprawnyNip('1111111111'));
   assert.ok(poprawnyNip('526-587-76-35'));
-  assert.ok(!poprawnyNip('5265877636'));
+  assert.ok(!poprawnyNip('1111111112'));
   assert.ok(!poprawnyNip('123'));
   assert.equal(SRODOWISKA.prod, 'https://api.ksef.mf.gov.pl/v2');
   assert.equal(SRODOWISKA.demo, 'https://api-demo.ksef.mf.gov.pl/v2');

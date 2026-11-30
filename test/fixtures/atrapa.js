@@ -14,7 +14,7 @@ const path = require('path');
 const F = require('../../lib/faktury');
 
 /** Samopodpisany certyfikat + klucz (openssl). typ: 'rsa' | 'ec'; haslo – szyfruje klucz PKCS#8. */
-function certyfikat({ typ = 'rsa', haslo = '', cn = 'Jan Kowalski', serial = 'TINPL-5265877635' } = {}) {
+function certyfikat({ typ = 'rsa', haslo = '', cn = 'Jan Kowalski', serial = 'TINPL-1111111111' } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'afya-ksef-cert-'));
   const k = path.join(d, 'k.pem');
   if (typ === 'ec') execFileSync('openssl', ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', k]);
@@ -56,10 +56,10 @@ function faktura({ ksef, numer, data, sprzedawca, nabywca, netto, brutto, waluta
   };
 }
 
-const MY = { nip: '5265877635', nazwa: 'Brilliant Care sp. z o.o.' };
-const PACJENT = { nip: '7352765225', nazwa: 'Firma Pacjenta S.A.' };
-const DOSTAWCA = { nip: '3225081610', nazwa: 'Hurtownia Medyczna Sp. z o.o.' };
-const PRAD = { nip: '5260250995', nazwa: 'Energia Polska S.A.' };
+const MY = { nip: '1111111111', nazwa: 'Przychodnia Przykładowa sp. z o.o.' };
+const PACJENT = { nip: '2222222222', nazwa: 'Firma Pacjenta S.A.' };
+const DOSTAWCA = { nip: '5555555555', nazwa: 'Hurtownia Medyczna Sp. z o.o.' };
+const PRAD = { nip: '6666666666', nazwa: 'Energia Polska S.A.' };
 
 /** Faktury w bieżącym i poprzednim miesiącu (wg czasu Warszawy w chwili testu). */
 function fakturyTestowe() {

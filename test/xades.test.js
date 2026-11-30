@@ -12,10 +12,10 @@ for (const typ of ['rsa', 'ec']) {
   test(`XAdES (${typ}): podpis przechodzi weryfikację, dokument zgodny ze schematem KSeF`, () => {
     const p = certyfikat({ typ, haslo: 'Tajne-1!' });
     const { cert, klucz } = x.wczytajPare(p.crt, p.key, 'Tajne-1!');
-    const xml = x.podpiszAuthTokenRequest({ challenge: CH, nip: '5265877635', cert, klucz });
+    const xml = x.podpiszAuthTokenRequest({ challenge: CH, nip: '1111111111', cert, klucz });
     assert.equal(weryfikujXades(xml, p.crt), null);
     assert.match(xml, /^<\?xml version="1.0" encoding="utf-8"\?><AuthTokenRequest xmlns="http:\/\/ksef.mf.gov.pl\/auth\/token\/2.0">/);
-    assert.match(xml, new RegExp(`<Challenge>${CH}</Challenge><ContextIdentifier><Nip>5265877635</Nip></ContextIdentifier><SubjectIdentifierType>certificateSubject</SubjectIdentifierType><ds:Signature`));
+    assert.match(xml, new RegExp(`<Challenge>${CH}</Challenge><ContextIdentifier><Nip>1111111111</Nip></ContextIdentifier><SubjectIdentifierType>certificateSubject</SubjectIdentifierType><ds:Signature`));
     assert.match(xml, typ === 'ec' ? /ecdsa-sha256/ : /rsa-sha256/);
     assert.match(xml, /<xades:SigningTime>\d{4}-\d{2}-\d{2}T[\d:.]+Z<\/xades:SigningTime>/);
     // skrót certyfikatu w SigningCertificate
@@ -23,7 +23,7 @@ for (const typ of ['rsa', 'ec']) {
     assert.ok(xml.includes(`<ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${skrot}</ds:DigestValue>`));
 
     // zmiana treści po podpisie → podpis nieważny
-    const zmieniony = xml.replace('<Nip>5265877635</Nip>', '<Nip>5265877636</Nip>');
+    const zmieniony = xml.replace('<Nip>1111111111</Nip>', '<Nip>1111111112</Nip>');
     assert.notEqual(weryfikujXades(zmieniony, p.crt), null);
   });
 }
@@ -31,10 +31,10 @@ for (const typ of ['rsa', 'ec']) {
 test('XAdES: identyfikacja odciskiem certyfikatu, numer seryjny dziesiętnie, wystawca od CN', () => {
   const p = certyfikat({ typ: 'ec' });
   const { cert, klucz } = x.wczytajPare(p.crt, p.key);
-  const xml = x.podpiszAuthTokenRequest({ challenge: CH, nip: '5265877635', cert, klucz, identyfikator: 'certificateFingerprint' });
+  const xml = x.podpiszAuthTokenRequest({ challenge: CH, nip: '1111111111', cert, klucz, identyfikator: 'certificateFingerprint' });
   assert.match(xml, /<SubjectIdentifierType>certificateFingerprint<\/SubjectIdentifierType>/);
   assert.ok(xml.includes(`>${BigInt('0x' + cert.serialNumber).toString(10)}</ds:X509SerialNumber>`));
-  assert.match(x.nazwaWystawcy(cert), /^CN=Jan Kowalski, serialNumber=TINPL-5265877635, GN=Jan, SN=Kowalski, C=PL$/);
+  assert.match(x.nazwaWystawcy(cert), /^CN=Jan Kowalski, serialNumber=TINPL-1111111111, GN=Jan, SN=Kowalski, C=PL$/);
   assert.throws(() => x.podpiszAuthTokenRequest({ challenge: CH, nip: '1', cert, klucz, identyfikator: 'zly' }), /Nieznany sposób/);
   assert.equal(x.opisCertyfikatu(cert).podmiot, 'Jan Kowalski');
 });

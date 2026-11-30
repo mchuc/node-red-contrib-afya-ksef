@@ -114,21 +114,25 @@ test('strona: sekcja „Do przelewu” – konto, kwota, tytuł do skopiowania; 
   hm.platnosc = czytajPlatnosc(xmlFaktury(surowa, { termin: '2000-01-10', mpp: true }));
   const html = stronaFaktur(s, {});
   assert.match(html, /<h2 id="przelewy">Do przelewu <span class="ile">1 faktura do zapłaty · 615,00 zł<\/span>/);
-  assert.match(html, /<span class="cv nr">61 1090 1014 0000 0712 1981 2874<\/span><button type="button" class="kp" data-c="61109010140000071219812874"/);
-  assert.match(html, /<dt>Kwota brutto<\/dt><dd><span class="cv">615,00<\/span> zł<button type="button" class="kp" data-c="615,00"/);
-  assert.match(html, /<dt>VAT \(MPP\)<\/dt><dd><span class="cv">115,00<\/span>/);
-  assert.match(html, /<dt>Tytuł<\/dt><dd><span class="cv">HM\/77\/2026<\/span><button type="button" class="kp" data-c="HM\/77\/2026"/);
+  assert.match(html, /<dt>Konto<\/dt><dd><span class="mono">61 1090 1014 0000 0712 1981 2874<\/span><button type="button" class="kp" data-c="61109010140000071219812874"/);
+  assert.match(html, /<dt>Kwota brutto<\/dt><dd><span class="duza cv">615,00<\/span><span class="wal">zł<\/span><button type="button" class="kp" data-c="615,00"/);
+  assert.match(html, /<dt>VAT \(MPP\)<\/dt><dd><span class="cv tyt">115,00<\/span>/);
+  assert.match(html, /<dt>Tytuł<\/dt><dd><span class="tyt">HM\/77\/2026<\/span><button type="button" class="kp" data-c="HM\/77\/2026"/);
   // numer KSeF w karcie – osobno i razem z tytułem
-  assert.ok(html.includes(`<dt>Nr KSeF</dt><dd><span class="cv ks">${hm.ksef}</span><button type="button" class="kp" data-c="${hm.ksef}" title="Kopiuj numer KSeF: ${hm.ksef}">kopiuj</button></dd>`));
+  assert.ok(html.includes(`<dt>Nr KSeF</dt><dd><span class="mono">${hm.ksef}</span><button type="button" class="kp" data-c="${hm.ksef}" title="Kopiuj numer KSeF: ${hm.ksef}">kopiuj</button></dd>`));
   assert.ok(html.includes(`data-c="HM/77/2026 KSeF ${hm.ksef}"`));
-  assert.match(html, /<span class="st st-po">po terminie 10.01.2000<\/span>/);
+  // kolejność: wystawiona, DUŻY termin, znaczek PO TERMINIE, potem kwota, tytuł, nr KSeF, konto
+  assert.match(html, /<div class="pz-t po"><div><small>Wystawiona<\/small><span class="wyst">\d{2}\.\d{2}\.\d{4}<\/span><\/div>\s*<div><small>Termin płatności<\/small><span class="term">10\.01\.2000<\/span><\/div><span class="beacon bc-po">po terminie · \d+ dni<\/span><\/div>/);
+  const karta = html.slice(html.indexOf(`id="p-${hm.ksef}"`));
+  const kolejnosc = ['Wystawiona', 'Termin płatności', 'Kwota brutto', 'Tytuł', 'Nr KSeF', 'Konto'].map((t) => karta.indexOf(t));
+  assert.deepEqual([...kolejnosc].sort((a, b) => a - b), kolejnosc);
   assert.match(html, /Bank &amp; Spółka S.A./);
 
   hm.platnosc = czytajPlatnosc(xmlFaktury(surowa, { zaplacono: true }));
   const zap = stronaFaktur({ ...s, trybPrzelewu: 'netto', separator: '.' }, {});
   assert.match(zap, /wszystko zapłacone/);
   assert.match(zap, /<article class="pz zap"/);
-  assert.match(zap, /<dt>Kwota netto<\/dt><dd><span class="cv">500.00<\/span>/);
+  assert.match(zap, /<dt>Kwota netto<\/dt><dd><span class="duza cv">500.00<\/span>/);
 
   delete hm.platnosc;
   assert.match(stronaFaktur(s, {}), /pojawi się po pobraniu faktury z KSeF/);
@@ -236,12 +240,13 @@ test('strona: odhaczenie „zapłacona” – ☐/☑ w tabeli, przycisk w karci
   const [hm] = s.miesiace[biez].koszty;
   let html = stronaFaktur(s, {});
   assert.ok(html.includes(`<input type="hidden" name="ksef" value="${hm.ksef}"><input type="hidden" name="wartosc" value="1"><button type="submit" class="zb"`));
-  assert.match(html, /Odhacz: zapłacona/);
+  assert.match(html, /☐ Odhacz: zapłacona/);
   s.zaplacone = { [hm.ksef]: { czas: new Date().toISOString() } };
   html = stronaFaktur(s, {});
   assert.ok(html.includes(`<tr id="k-${hm.ksef}" class="zap">`));
   assert.ok(html.includes(`name="wartosc" value="0"><button type="submit" class="zb on"`));
-  assert.match(html, /✓ zapłacona – cofnij/);
+  assert.match(html, /<button type="submit" class="pzb on"[^>]*>☑ Zapłacona<\/button>/);
+  assert.match(html, /<span class="beacon bc-zap">✓ zapłacona<\/span>/);
   assert.match(html, /wszystko zapłacone/);
   assert.match(html, /<div class="kreska">Zapłacone · 1 faktura<\/div>/); // zapłacone pod kreską
   // zapłacona według XML – bez przycisku
@@ -326,4 +331,80 @@ test('trasy: PDF (podgląd) i XML z cache węzła, odhaczanie POST – sesja, to
   assert.equal((await zadanie(RED.httpNode, 'post', '/afya/ksef', { cookie, body: { akcja: 'zaplacono', ksef: 'Z'.repeat(30), wartosc: '1' } })).status, 404);
   assert.equal(oznaczone.length, 2);
   zamknij();
+});
+
+test('znaczek terminu: po terminie / dziś / jutro / za N dni / bez terminu / zapłacona', () => {
+  const { znaczekTerminu } = require('../lib/strona');
+  const f = (t) => ({ rodzaj: 'koszt', platnosc: t ? { termin: t } : null });
+  const nie = { zaplacona: false };
+  assert.deepEqual(znaczekTerminu(f('2026-11-27'), nie, '2026-11-30'), { klasa: 'bc-po', tekst: 'po terminie · 3 dni', tlo: ' po' });
+  assert.deepEqual(znaczekTerminu(f('2026-11-29'), nie, '2026-11-30').tekst, 'po terminie · 1 dzień');
+  assert.deepEqual(znaczekTerminu(f('2026-11-30'), nie, '2026-11-30').tekst, 'zapłać dziś');
+  assert.deepEqual(znaczekTerminu(f('2026-12-01'), nie, '2026-11-30').tekst, 'jutro');
+  assert.deepEqual(znaczekTerminu(f('2026-12-03'), nie, '2026-11-30').klasa, 'bc-wkrotce');
+  assert.deepEqual(znaczekTerminu(f('2026-12-14'), nie, '2026-11-30'), { klasa: 'bc-ok', tekst: 'za 14 dni', tlo: '' });
+  assert.deepEqual(znaczekTerminu(f(''), nie, '2026-11-30').tekst, 'bez terminu');
+  assert.deepEqual(znaczekTerminu(f('2026-11-01'), { zaplacona: true }, '2026-11-30').tekst, '✓ zapłacona');
+  assert.deepEqual(znaczekTerminu({ ...f('2026-11-01'), rodzaj: 'przychod' }, { zaplacona: true }, '2026-11-30').tekst, '✓ otrzymana');
+});
+
+test('odhaczenie bez przeładowania: POST z Accept: application/json → fragmenty do podmiany (wiersz, karta, kafle, suma)', async () => {
+  const RED = { httpNode: serwer() };
+  const { biez, stan: s } = stan('netto');
+  const [hm] = s.miesiace[biez].koszty;
+  const zamknij = zarejestrujStrone(RED, wezel(), {
+    sciezka: '/afya/ksef',
+    token: 'tok',
+    stan: () => s,
+    oznacz: (k, v) => (s.zaplacone = v ? { [k]: { czas: new Date().toISOString() } } : {}),
+  });
+  const odp = await new Promise((resolve) => {
+    const warstwa = RED.httpNode._router.stack.find((w) => w.route.methods.post);
+    const res = { kod: 200, naglowki: {}, status(k) { this.kod = k; return this; }, set(n) { Object.assign(this.naglowki, n); return this; }, send(b) { resolve({ status: this.kod, naglowki: this.naglowki, body: String(b) }); } };
+    warstwa.route.stack[0].handle({ headers: { accept: 'application/json', host: 'nr:1880', origin: 'http://nr:1880' }, query: { token: 'tok', m: biez }, body: { akcja: 'zaplacono', ksef: hm.ksef, wartosc: '1' }, baseUrl: '', path: '/afya/ksef', ip: '10.0.0.2' }, res);
+  });
+  assert.equal(odp.status, 200);
+  assert.match(odp.naglowki['Content-Type'], /application\/json/);
+  const j = JSON.parse(odp.body);
+  assert.equal(j.ok, true);
+  assert.equal(j.ksef, hm.ksef);
+  assert.equal(j.zaplacona, true);
+  assert.ok(j.wiersz.startsWith(`<tr id="k-${hm.ksef}" class="zap">`));
+  assert.match(j.wiersz, /<button type="submit" class="zb on"/);
+  assert.ok(j.karta.startsWith(`<article class="pz zap" id="p-${hm.ksef}">`));
+  assert.match(j.kafle, /✓ wydano <small>\(1\)<\/small><\/span><b>500,00 zł/);
+  assert.equal(j.przelewyIle, 'wszystko zapłacone');
+  // formularze we fragmentach wysyłają dalej na ten sam adres (z tokenem i miesiącem)
+  assert.ok(j.karta.includes(`action="?m=${biez}&amp;token=tok"`));
+  zamknij();
+});
+
+test('strona: skrypt odhaczania (fetch + podmiana w miejscu) i CSP pozwalająca na fetch tylko do siebie', async () => {
+  const RED = { httpNode: serwer() };
+  const { stan: s } = stan();
+  const zamknij = zarejestrujStrone(RED, wezel(), { sciezka: '/afya/ksef', token: 'tok', stan: () => s });
+  const odp = await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { token: 'tok' } });
+  assert.match(odp.naglowki['Content-Security-Policy'], /script-src 'nonce-[^']+'; connect-src 'self';/);
+  assert.match(odp.body, /addEventListener\('submit'/);
+  assert.match(odp.body, /'Accept':'application\/json'/);
+  assert.match(odp.body, /replaceWith/);
+  assert.match(odp.body, /\.catch\(function\(\)\{f\.submit\(\)\}\)/); // bez JS / przy błędzie – zwykły formularz
+  zamknij();
+});
+
+test('stopka: logo i link dobry.doctor, ORCID – na stronie faktur, logowania i komunikatach', () => {
+  const { stopka, stronaLogowania } = require('../lib/strona');
+  const st = stopka();
+  assert.match(st, /<footer class="ddf"><a href="https:\/\/dobry\.doctor\/" target="_blank" rel="noopener"[^>]*><svg class="ddl"/);
+  assert.match(st, /href="https:\/\/orcid\.org\/0000-0002-8430-9763"/);
+  assert.match(st, /Marcin Chuć · 0000-0002-8430-9763/);
+  assert.doesNotMatch(st, /<script|<metadata|c2pa|<\?xml|id="leaf"/);
+  assert.match(st, /id="dd-leaf"/);
+  assert.match(st, /class="c1"/); // kolory z klas – ciemny motyw
+  assert.ok(st.length < 9000, `stopka ${st.length} B`);
+  const { stan: s } = stan();
+  for (const html of [stronaFaktur(s, {}), stronaLogowania({ tytul: 'KSeF' }), stronaFaktur({ miesiace: {} }, {})]) {
+    assert.ok(html.includes(st));
+    assert.ok(html.indexOf(st) > html.lastIndexOf('</div>'));
+  }
 });

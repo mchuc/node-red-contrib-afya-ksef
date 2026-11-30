@@ -1,0 +1,385 @@
+[
+  {
+    "id": "cab88d994496e129",
+    "type": "comment",
+    "name": "KSeF co 2 h z kalendarza AFYA → SMS · przychody i koszty osobno · przeczytaj mnie",
+    "info": "## KSeF → SMS: przychody i koszty osobno\n\nWęzeł **KSeF – przychodnia** sprawdza co 2 godziny faktury z KSeF bieżącego i poprzedniego miesiąca:\nsprzedaż = **przychody**, zakupy = **koszty**. Nowa faktura sprzedaży i nowa faktura zakupu idą **osobnymi SMS-ami**\n(`payload.tekstPrzychody` i `payload.tekstKoszty`), każdy według własnego szablonu – z numerem faktury i numerem KSeF.\n\n* **pytaj KSeF co 2 h** – kalendarz AFYA (node-red-contrib-afya-week-calendar ≥ 0.3.0): ON codziennie 8:00–20:00, *Ustawienia → Tik* co 2 h – 2. wyjście „puka” do KSeF o 8:00, 10:00 … 18:00, także po restarcie w środku dnia. Godziny malujesz na tygodniu. Przycisk po lewej stronie kalendarza pyta KSeF od razu. KSeF pozwala na 20 zapytań o faktury na godzinę (jedno sprawdzenie to 4 zapytania), więc co 2 h jest bezpiecznie,\n* **nowy przychód? / nowy koszt?** – przepuszczają tylko niepusty tekst, więc SMS idzie tylko gdy coś nowego,\n* **SMS przychód / SMS koszt** – w `msg.payload` zostaje sam tekst,\n* **Właściciel, Księgowa** – jedna funkcja = jeden numer; np. przychody do właściciela, koszty do obu,\n* **bramka SMS** – zapytanie HTTP z tokenem w nagłówku `X-SMS-Token`,\n* **afya/ksef/dane** – cały wynik do MQTT (retain), np. dla Home Assistanta.\n\n## Do ustawienia\n\n1. W węźle **KSeF – przychodnia**: NIP firmy i **token KSeF** (Aplikacja Podatnika KSeF → Tokeny, uprawnienie\n   *przeglądanie faktur*) albo **certyfikat KSeF** (pliki `.crt` i `.key` + hasło klucza). Hasło lub token strony z fakturami.\n2. Numery w funkcjach **Właściciel** i **Księgowa** oraz adres bramki (`BRAMKA`).\n3. Token w węźle **bramka SMS** (nagłówek `X-SMS-Token`) – albo nagłówki, jakich wymaga Twoja bramka.\n4. Adres brokera w węźle MQTT.\n5. Kliknij **test SMS (msg.test)** – przyjdzie najnowsza faktura sprzedaży i zakupu.\n\nPierwsze sprawdzenie po wdrożeniu tylko zapamiętuje faktury – SMS-y przychodzą od drugiego.\nStrona z fakturami (dwie tabele + **Do przelewu** z kontami do skopiowania): `http://<node-red>:1880/afya/ksef`.",
+    "x": 250,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "ca1e0da70c5e0001",
+    "type": "afya-week-calendar",
+    "name": "pytaj KSeF co 2 h",
+    "schedule": [
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ],
+      [
+        [
+          480,
+          1200,
+          1
+        ]
+      ]
+    ],
+    "snap": 15,
+    "states": [
+      {
+        "name": "OFF",
+        "value": "",
+        "vt": "num"
+      },
+      {
+        "name": "ON",
+        "value": "",
+        "vt": "num"
+      }
+    ],
+    "timezone": "",
+    "randomize": 0,
+    "periodMode": "always",
+    "periods": [],
+    "outputType": "bool",
+    "topic": "",
+    "sendOnStart": true,
+    "tick": true,
+    "tickEvery": 2,
+    "tickUnit": "h",
+    "outputs": 2,
+    "lang": "auto",
+    "variableName": "",
+    "scope": "global",
+    "x": 160,
+    "y": 120,
+    "wires": [
+      [],
+      [
+        "ca43d38e2bc2f49a"
+      ]
+    ]
+  },
+  {
+    "id": "ca1aa0c48e83fd9e",
+    "type": "inject",
+    "name": "test SMS (msg.test)",
+    "props": [
+      {
+        "p": "test",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 160,
+    "y": 170,
+    "wires": [
+      [
+        "ca43d38e2bc2f49a"
+      ]
+    ]
+  },
+  {
+    "id": "ca43d38e2bc2f49a",
+    "type": "afya-ksef",
+    "name": "KSeF – przychodnia",
+    "lang": "auto",
+    "srodowisko": "prod",
+    "nip": "",
+    "metoda": "token",
+    "identyfikator": "certificateSubject",
+    "nazwaCert": "",
+    "nazwaKlucza": "",
+    "kwoty": "brutto",
+    "typDaty": "Issue",
+    "poprzedni": true,
+    "przychody": true,
+    "szablonPrzychody": "",
+    "koszty": true,
+    "szablonKoszty": "Koszt %przelew% – %kontrahent%, termin %termin%, FV %numer%, KSeF %ksef%",
+    "zSuma": false,
+    "bezPl": false,
+    "przelewy": true,
+    "kwotaPrzelewu": "brutto",
+    "separator": ".",
+    "variableName": "ksef",
+    "scope": "global",
+    "strona": true,
+    "tytulStrony": "",
+    "sciezka": "afya/ksef",
+    "x": 400,
+    "y": 140,
+    "wires": [
+      [
+        "cabe77a9861d5685",
+        "caa38f69675b8a93",
+        "ca2b78b655859dec"
+      ]
+    ]
+  },
+  {
+    "id": "cabe77a9861d5685",
+    "type": "switch",
+    "name": "nowy przychód?",
+    "property": "payload.tekstPrzychody",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 640,
+    "y": 100,
+    "wires": [
+      [
+        "ca66672633ec0dcc"
+      ]
+    ]
+  },
+  {
+    "id": "ca66672633ec0dcc",
+    "type": "change",
+    "name": "SMS przychód",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstPrzychody",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 830,
+    "y": 100,
+    "wires": [
+      [
+        "ca08503a9c81cc25"
+      ]
+    ]
+  },
+  {
+    "id": "caa38f69675b8a93",
+    "type": "switch",
+    "name": "nowy koszt?",
+    "property": "payload.tekstKoszty",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "nempty"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 630,
+    "y": 160,
+    "wires": [
+      [
+        "ca9c0862e17cd951"
+      ]
+    ]
+  },
+  {
+    "id": "ca9c0862e17cd951",
+    "type": "change",
+    "name": "SMS koszt",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.tekstKoszty",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 820,
+    "y": 160,
+    "wires": [
+      [
+        "ca08503a9c81cc25",
+        "cac928c3d7b12165"
+      ]
+    ]
+  },
+  {
+    "id": "ca08503a9c81cc25",
+    "type": "function",
+    "name": "Właściciel",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS przychód” albo „SMS koszt”).\nconst NUMER = '48600000001';                              // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';    // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1010,
+    "y": 100,
+    "wires": [
+      [
+        "caa4f21c6b8044cc"
+      ]
+    ]
+  },
+  {
+    "id": "cac928c3d7b12165",
+    "type": "function",
+    "name": "Księgowa",
+    "func": "// SMS do jednej osoby – tekst przychodzi w msg.payload (z „SMS przychód” albo „SMS koszt”).\nconst NUMER = '48600000002';                              // numer odbiorcy: 48 + 9 cyfr\nconst BRAMKA = 'https://bramka-sms.example/send/';    // adres Twojej bramki SMS\nconst tekst = typeof msg.payload === 'string' ? msg.payload : '';\nif (!tekst) return null;   // nigdy nie wysyłaj pustego SMS-a\nmsg.method = 'GET';\nmsg.url = BRAMKA + NUMER + '?text=' + encodeURIComponent(tekst);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1010,
+    "y": 160,
+    "wires": [
+      [
+        "caa4f21c6b8044cc"
+      ]
+    ]
+  },
+  {
+    "id": "caa4f21c6b8044cc",
+    "type": "http request",
+    "name": "bramka SMS",
+    "method": "GET",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [
+      {
+        "keyType": "other",
+        "keyValue": "X-SMS-Token",
+        "valueType": "other",
+        "valueValue": "TWOJ_TOKEN"
+      }
+    ],
+    "x": 1190,
+    "y": 130,
+    "wires": [
+      [
+        "caa828e17f69b5cd"
+      ]
+    ]
+  },
+  {
+    "id": "caa828e17f69b5cd",
+    "type": "debug",
+    "name": "odpowiedź bramki",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1370,
+    "y": 130,
+    "wires": []
+  },
+  {
+    "id": "ca2b78b655859dec",
+    "type": "mqtt out",
+    "name": "afya/ksef/dane",
+    "topic": "afya/ksef/dane",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "cadb518ce8499698",
+    "x": 640,
+    "y": 220,
+    "wires": []
+  },
+  {
+    "id": "cadb518ce8499698",
+    "type": "mqtt-broker",
+    "name": "broker MQTT",
+    "broker": "cacalhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": ""
+  }
+]

@@ -61,15 +61,15 @@ test('dziennik: sumy w groszach, osobno waluty, wynik = przychody − koszty', (
 });
 
 test('SMS: szablon, kwota wg trybu, bez polskich znaków i typografii', () => {
-  const f = F.normalizuj(faktura({ ksef: '5265877635-20261103-0100000000AA-01', numer: 'FV/1/11', data: '2026-11-03', sprzedawca: MY, nabywca: PACJENT, netto: 1234.5, brutto: 1518.44 }), 'przychod');
-  const pola = (tryb) => F.polaSms(f, { tryb, firma: 'Brilliant Care' });
+  const f = F.normalizuj(faktura({ ksef: '1111111111-20261103-0100000000AA-01', numer: 'FV/1/11', data: '2026-11-03', sprzedawca: MY, nabywca: PACJENT, netto: 1234.5, brutto: 1518.44 }), 'przychod');
+  const pola = (tryb) => F.polaSms(f, { tryb, firma: 'Przychodnia Przykładowa' });
   assert.equal(pola('netto').kwota, '1 234,50 zł netto');
   assert.equal(pola('brutto').kwota, '1 518,44 zł brutto');
   assert.equal(pola('oba').kwota, '1 234,50 zł netto (1 518,44 zł brutto)');
   const t = F.tekstSms(F.DOMYSLNY_SZABLON_PRZYCHODU, pola('netto'));
-  assert.equal(t, 'Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/1/11, KSeF 5265877635-20261103-0100000000AA-01');
+  assert.equal(t, 'Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/1/11, KSeF 1111111111-20261103-0100000000AA-01');
   const ascii = F.tekstSms(F.DOMYSLNY_SZABLON_PRZYCHODU + ' „%typ%” %data% %nieznane%', pola('netto'), true);
-  assert.equal(ascii, 'Przychod 1 234,50 zl netto - Firma Pacjenta S.A., FV FV/1/11, KSeF 5265877635-20261103-0100000000AA-01 "VAT" 03.11.2026 %nieznane%');
+  assert.equal(ascii, 'Przychod 1 234,50 zl netto - Firma Pacjenta S.A., FV FV/1/11, KSeF 1111111111-20261103-0100000000AA-01 "VAT" 03.11.2026 %nieznane%');
   assert.match(ascii, /^[\x20-\x7e]+$/); // sam ASCII → 160 znaków w SMS
 });
 

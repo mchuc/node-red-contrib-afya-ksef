@@ -56,7 +56,7 @@
     "name": "KSeF – przychodnia",
     "lang": "auto",
     "srodowisko": "prod",
-    "nip": "5265877635",
+    "nip": "",
     "metoda": "token",
     "identyfikator": "certificateSubject",
     "nazwaCert": "",

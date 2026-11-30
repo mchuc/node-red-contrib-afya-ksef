@@ -1,3 +1,13 @@
+1.2.0 (2026-11-30):
+- Ticking paid / received no longer reloads the page: the row and the card turn grey and the button is ticked in place,
+  tiles and "to pay" sum update at once (fetch + JSON; plain form still works without JavaScript)
+- Transfer cards redesigned: 2 per row and bigger; issue date, a big due date and a clear badge – red PO TERMINIE
+  (with days), PAY TODAY, tomorrow, in N days, paid; then amount, title (+ KSeF number), KSeF number and account
+- Page uses the full width of the screen
+- Page footer: dobry.doctor logo and link, author's ORCID iD (inline SVG, light and dark theme, hidden when printing)
+- Example data anonymised (tests, help, examples); flow for the Node-RED flow library (library/) and README screenshots
+  with fictional data (docs/)
+
 1.1.0 (2026-11-30):
 - Page: due date column and sorting by issue date or due date; bank account (with copy) under the seller in the costs table
 - Page: ☐ / ☑ "paid" tick in every row and in the transfer cards – saved in Node-RED (separate file), in payload as zaplacona

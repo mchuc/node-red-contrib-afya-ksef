@@ -10,6 +10,9 @@ Log in with a **KSeF token** or a **KSeF certificate** (`.crt` + `.key`). No dep
 
 **[English](#english) · [Polski](#polski)** · part of [dobry.doctor](https://dobry.doctor/)
 
+![Invoice page – fictional data](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-ksef/main/docs/page.png)
+
+
 ---
 
 ## English
@@ -22,9 +25,11 @@ Log in with a **KSeF token** or a **KSeF certificate** (`.crt` + `.key`). No dep
 Example SMS (Polish, as it goes to Polish users):
 
 ```
-Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/12/11/2026, KSeF 5265877635-20261103-0100000000AA-01
-Koszt 5 068,22 zł – Hurtownia Medyczna Sp. z o.o., termin 16.11.2026, FV HM/77/2026, KSeF 3225081610-20261102-0200000000CC-03
+Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/12/11/2026, KSeF 1111111111-20261103-0100000000AA-01
+Koszt 5 068,22 zł – Hurtownia Medyczna Sp. z o.o., termin 16.11.2026, FV HM/77/2026, KSeF 5555555555-20261102-0200000000CC-03
 ```
+
+**Flow library:** [`library/flow.json`](library/flow.json) – afya-week-calendar every 2 h (8–20) → KSeF → revenue and cost SMS → HTTP SMS gateway ([description](library/README.md)).
 
 ### Install
 
@@ -101,14 +106,16 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
   highlighted. *XML* shows / downloads the KSeF file. Downloaded XML is **cached for 30 days**,
 * **⚠ different amount in the notes** – when a note on the invoice (additional description, payment description,
   attachment) mentions an amount to pay that is not the invoice amount, the row and the transfer card warn you,
-* **Do przelewu** under the costs: recipient, **bank account**, **amount**, **title** (invoice number), each with a
+* **Do przelewu** under the costs – big cards, 2 per row: issue date, a **big due date** with a badge (red **PO TERMINIE ·
+  N days**, *pay today*, *tomorrow*, *in N days*, *paid*), then amount, title, KSeF number and account. Ticking paid
+  happens in place – the card turns grey, nothing reloads or jumps; each card lists the recipient, **bank account**, **amount**, **title** (invoice number), each with a
   *kopiuj* button; due date (overdue in red), paid invoices dimmed, split payment (MPP) with the VAT amount,
   factor account, payment link; a wrong account checksum is flagged,
 * clicking an amount in the tables copies it as `1518.44` (or `1518,44`),
 * arrows switch between the stored months (up to 13), badges for new invoices (last 48 h) and corrections,
 * works on a phone and in dark mode, refreshes itself every 15 minutes.
 
-Copying works over plain `http://` in the local network too (where the browser blocks the clipboard API).
+Copying works over plain `http://` in the local network too (where the browser blocks the clipboard API). At the bottom: the dobry.doctor logo and link and the author's ORCID iD.
 
 Access – exactly like the Librus page: a **password** (login form, `HttpOnly` cookie for 30 days, changing the
 password logs everyone out) and/or an **access token** (`…/afya/ksef?token=…`, no login – keep the link like a
@@ -214,14 +221,19 @@ też **konto z przyciskiem kopiuj** – **numer KSeF z przyciskiem kopiuj**, kwo
 wystawienia albo terminie płatności**, **odhaczanie ☐/☑** – koszty „zapłacona”, przychody „otrzymana” (zapisywane
 w Node-RED) i pod nimi
 **Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** (także „tytuł + nr KSeF”) – wszystko z przyciskiem
-*kopiuj*; zapłacone zjeżdżają pod kreskę; termin (po terminie na
+*kopiuj*; karty po 2 w rzędzie z dużym terminem płatności i znaczkiem (czerwone **PO TERMINIE · N dni**, „zapłać dziś”,
+„jutro”, „za N dni”); odhaczenie działa w miejscu – karta szarzeje, strona się nie przeładowuje; zapłacone zjeżdżają pod
+kreskę przy następnym otwarciu; termin (po terminie na
 czerwono), zapłacone wyszarzone, split payment z kwotą VAT, konto faktora. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
+Na dole strony: logo i link dobry.doctor oraz ORCID autora.
 
 **PDF** otwiera czytelną fakturę (strony, pozycje, VAT, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny
 KSeF) z przyciskiem *Zapisz PDF / drukuj*; kwoty w uwagach o płatności są podświetlone, a gdy w opisie jest **inna kwota
 niż na fakturze** – ostrzeżenie ⚠ w tabeli, w karcie przelewu i w SMS-ie. **XML** pokazuje / pobiera plik z KSeF.
 Pobrany XML jest trzymany **30 dni** (`~/.node-red/afya-ksef/<id-węzła>-xml/`), potem pobierany od nowa.
+
+![Transfer cards – fictional data](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-ksef/main/docs/transfers.png)
 
 Dostęp jak w Librusie: **hasło** (logowanie na 30 dni) i/lub **token** w linku `?token=…`; bez nich strona jest
 wyłączona, 10 błędnych prób w 15 minut blokuje adres na chwilę. Wystawiając stronę do internetu – tylko przez HTTPS / VPN.
@@ -231,6 +243,8 @@ wyłączona, 10 błędnych prób w 15 minut blokuje adres na chwilę. Wystawiaj�
 **Menu → Import → Examples → node-red-contrib-afya-ksef → ksef-sms**: co godzinę 7–21, nowy przychód i nowy koszt
 osobnymi SMS-ami (przychody do właściciela, koszty do właściciela i księgowej), bramka SMS po HTTP z tokenem
 w nagłówku, cały wynik do MQTT `afya/ksef/dane`. Pierwsze sprawdzenie tylko zapamiętuje faktury.
+
+Biblioteka przepływów Node-RED: [`library/flow.json`](library/flow.json) – harmonogram afya-week-calendar co 2 h (8–20) → KSeF → SMS o przychodzie i koszcie → bramka SMS po HTTP ([opis](library/README.md)).
 
 ### Testy
 
