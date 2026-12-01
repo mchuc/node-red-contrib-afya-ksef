@@ -1,3 +1,10 @@
+1.4.2 (2026-12-01):
+- An invoice with a planned transfer can no longer be added to the transfer batch – the card shows
+  "🗓 przelew zaplanowany" instead of "＋ Do paczki przelewów" (remove the plan first); the server refuses it as well
+- Section button renamed to "🏦 Zaznacz wszystkie możliwe do paczki przelewów (N)" – it selects every invoice of the
+  section that can go into the file; "Zaznacz wszystkie możliwe" in the transfers bar
+- Invoice notes repeated for every item (e.g. "ItemClassificationCode") shown once in the card as "value ×N"
+
 1.4.1 (2026-12-01):
 - Transfer file: generating the file no longer changes the invoices – after the download the page asks "Oznaczyć te
   faktury jako zaplanowane do zapłaty na …?" (Tak / Nie teraz); "Tak" gives them a transfer plan for that day

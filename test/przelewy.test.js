@@ -182,7 +182,7 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   const dzis = F.dzisWarszawa();
   const html = (await zadanie('get')).body;
   // przyciski w sekcjach, panel z kalendarzem i 6 cyframi rachunku (pełnego numeru nie ma na stronie)
-  assert.match(html, /<h2 id="t-koszty">Koszty[\s\S]*?<a class="pp-sek" href="#pp" data-ksef="[^"]+"[^>]*>🏦 Zaznacz do paczki przelewów<\/a><\/h2>/);
+  assert.match(html, /<h2 id="t-koszty">Koszty[\s\S]*?<a class="pp-sek" href="#pp" data-ksef="[^"]+"[^>]*>🏦 Zaznacz wszystkie możliwe do paczki przelewów \(\d+\)<\/a><\/h2>/);
   assert.match(html, /<form id="pp" class="pp"[^>]*>[\s\S]*?<button type="button" class="pp-czysc">Wyczyść<\/button>[\s\S]*?<details class="pp-okno"><summary>🏦 Przelewy – wygeneruj plik<\/summary>/);
   // „do paczki przelewów” – w rogu karty (kafelki) i w wierszu listy
   assert.match(html, /<div class="pz-r"><label class="pk" title="Zaznacz do paczki przelewów"><input type="checkbox" name="ksef"[^>]*><span class="pk-n">＋ Do paczki przelewów<\/span><span class="pk-t">✓ W paczce przelewów<\/span><\/label>/);
@@ -234,7 +234,15 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   assert.equal(odp.status, 200, odp.body);
   assert.deepEqual(JSON.parse(odp.body), { ok: true, ile: koszty.length, data: dzien });
   assert.deepEqual(plany, koszty.map((f) => [f.ksef, dzien]));
-  assert.match((await zadanie('get')).body, /class="pz zapl"/);
+  const poPlanie = (await zadanie('get')).body;
+  assert.match(poPlanie, /class="pz zapl"/);
+  // zaplanowane – już nie do paczki: bez „＋ Do paczki”, bez paska, serwer odmawia
+  assert.doesNotMatch(poPlanie, /name="ksef" value="[^"]+" form="pp"/);
+  assert.match(poPlanie, /<span class="pk pk-x pk-pl"[^>]*>🗓 przelew zaplanowany<\/span>/);
+  assert.doesNotMatch(poPlanie, /<form id="pp"|class="pp-sek"/);
+  odp = await zadanie('post', { body: { akcja: 'plik-przelewow', ksef: koszty[0].ksef, data: dzien }, accept: 'application/json' });
+  assert.equal(odp.status, 400);
+  assert.match(JSON.parse(odp.body).blad, /ma już zaplanowany przelew na \d{4}-\d{2}-\d{2} – usuń plan w karcie/);
   // bez zaznaczenia / z datą z przeszłości – nic
   assert.equal((await zadanie('post', { body: { akcja: 'zaplanuj-wiele', data: dzien }, accept: 'application/json' })).status, 400);
   assert.equal((await zadanie('post', { body: { akcja: 'zaplanuj-wiele', ksef: koszty[0].ksef, data: '2000-01-01' }, accept: 'application/json' })).status, 400);

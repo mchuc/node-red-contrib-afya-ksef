@@ -191,9 +191,10 @@ bottom the transfer cards.
 * **costs as tiles or a list** – *▦ Kafelki* (the transfer cards, default) or *☰ Lista* (the table) at the *Koszty*
   heading, remembered by the browser; *Ukryj zaplanowane* hides invoices that already have a planned transfer.
   Every row and card has clear buttons: **Oznacz jako zapłaconą / Odznacz jako zapłaconą** and **＋ Do paczki przelewów**,
-* **transfer file** – add invoices with *＋ Do paczki przelewów* (or **🏦 Zaznacz do paczki przelewów** at a section
-  heading – it selects the whole section); the transfers bar appears at the bottom of the screen only once at least one
-  invoice is selected, then **🏦 Przelewy – wygeneruj plik**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
+* **transfer file** – add invoices with *＋ Do paczki przelewów* (or **🏦 Zaznacz wszystkie możliwe do paczki przelewów (N)** at
+  a section heading – it selects every invoice of that section that can be paid with the file); the transfers bar appears at the bottom of the screen only once at least one
+  invoice is selected (an invoice with a planned transfer cannot be added – remove its plan first), then
+  **🏦 Przelewy – wygeneruj plik**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
   never before today) – pick another day if you like, all transfers get that date. Format (the default is set in the
   node, *Transfer file*): **Nest Bank** XML or CSV (UTF-8), **mBank** Elixir-0 (UTF-8, at most 50 transfers / 10 KB),
   **ING** Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML,
@@ -399,9 +400,10 @@ w osobnym wierszu „z poprzednich miesięcy” (sumy miesiąca i zysk się nie 
 i każdej karcie są wyraźne przyciski **Oznacz jako zapłaconą / Odznacz jako zapłaconą** i **＋ Do paczki przelewów**,
 a w liście stan terminu ma znaczek jak w kartach (🗓 przelew …, po terminie, zapłać dziś).
 
-**Plik przelewów.** Dodaj faktury przyciskiem *＋ Do paczki przelewów* (albo **🏦 Zaznacz do paczki przelewów** przy
-nagłówku sekcji – zaznaczy całą sekcję); pasek przelewów pojawia się na dole ekranu dopiero, gdy zaznaczysz choć jedną
-fakturę – tam **🏦 Przelewy – wygeneruj plik**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
+**Plik przelewów.** Dodaj faktury przyciskiem *＋ Do paczki przelewów* (albo **🏦 Zaznacz wszystkie możliwe do paczki przelewów (N)**
+przy nagłówku sekcji – zaznaczy wszystkie faktury tej sekcji, które da się zapłacić plikiem); pasek przelewów pojawia się na dole ekranu dopiero, gdy zaznaczysz choć jedną
+fakturę (faktury z zaplanowanym przelewem nie da się dodać – najpierw „Usuń plan” w karcie) – tam
+**🏦 Przelewy – wygeneruj plik**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
 dziś) – możesz wybrać inny dzień, wszystkie przelewy dostaną tę datę. Format (domyślny ustawiasz w węźle, *Plik
 przelewów*): **Nest Bank** XML albo CSV (UTF-8), **mBank** Elixir-0 (UTF-8, najwyżej 50 przelewów / 10 KB), **ING**
 Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML, bez podzielonej
