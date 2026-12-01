@@ -1,3 +1,12 @@
+1.2.2 (2026-12-01):
+- Unpaid costs from earlier months carry over to the current month until ticked as paid – like unreceived revenue:
+  at the top of the page ("Niezapłacone z poprzednich miesięcy"), among the transfer cards with a "z listopada 2026"
+  badge (so they can be paid from the current month) and in the tiles as a separate "z poprzednich miesięcy" line
+  (month totals and profit unchanged)
+- PDF view shows gross amounts: every item with net, VAT rate, VAT amount and gross (VAT from the invoice or worked out
+  from the rate) plus a total row; the VAT summary with gross per rate and a total; the settlement with
+  "Faktura (brutto) + Suma obciążeń / − Suma odliczeń = Do zapłaty"
+
 1.2.1 (2026-11-30):
 - Page footer: dobry.doctor logo and link, author's ORCID iD (inline SVG, light and dark theme, hidden when printing)
 - Invoices with a settlement (Fa/Rozliczenie – instalments, housing-community charges): transfer amount = DoZaplaty

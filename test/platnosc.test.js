@@ -98,7 +98,7 @@ test('podgląd faktury: strony, pozycje, VAT, płatność, uwagi z podświetlon�
   assert.match(html, /<h1>Faktura VAT nr HM\/77\/2026<\/h1>/);
   assert.match(html, /Sprzedawca[\s\S]*Hurtownia Medyczna Sp\. z o\.o\.[\s\S]*NIP 5555555555/);
   assert.match(html, /Rękawiczki nitrylowe &amp; maseczki/);
-  assert.match(html, /Należność ogółem<\/td><td class="n" colspan="2">5 068,22 zł/);
+  assert.match(html, /Należność ogółem \(brutto\)<\/td><td class="n" colspan="3">5 068,22 zł/);
   assert.match(html, /Konto: <b class="ks">61 1090 1014 0000 0712 1981 2874<\/b>/);
   assert.match(html, /Termin płatności: <b>16\.11\.2026<\/b>/);
   assert.match(html, /<dd>Do zapłaty <mark>4 000,00<\/mark> zł<\/dd>/);

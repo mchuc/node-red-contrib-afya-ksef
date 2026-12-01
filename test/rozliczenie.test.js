@@ -144,6 +144,29 @@ test('laboratorium: prefiks n0:, IBAN z PL i SWIFT, 59 pozycji zw, bez rozliczen
   const { podgladFaktury } = require('../lib/podglad');
   const pdf = tekst(podgladFaktury(x, {}));
   assert.match(pdf, /59 Wymaz z pochwy/);
-  assert.match(pdf, /zwolnione \(zw\) 3 215,38/);
-  assert.match(pdf, /Należność ogółem 3 215,38 zł/);
+  assert.match(pdf, /59 Wymaz z pochwy \(bad\. bakter\.\) · 000000000000001045 1\.0 SZT 17,37 17,37 zw 0,00 17,37/); // netto, VAT, kwota VAT, brutto
+  assert.match(pdf, /Razem pozycje 3 215,38 0,00 3 215,38 zł/);
+  assert.match(pdf, /zwolnione \(zw\) 3 215,38 – 3 215,38/);
+  assert.match(pdf, /Należność ogółem \(brutto\) 3 215,38 zł/);
+  assert.doesNotMatch(pdf, /Rabat|wyliczone ze stawki/);
+});
+
+test('PDF: brutto każdej pozycji i każdej stawki, rozliczenie z sumami – wspólnota (23% i 8%)', () => {
+  const { podgladFaktury } = require('../lib/podglad');
+  const pdf = tekst(podgladFaktury(xml('fa3-rozliczenie.xml'), {}));
+  // pozycje: netto · stawka · kwota VAT · brutto (VAT wyliczony ze stawki)
+  assert.match(pdf, /Zimna woda i odprowadzanie ścieków · O0034 1\.92 m3 13,89 26,67 8% 2,13 28,80/);
+  assert.match(pdf, /Centralne ogrzewanie - opłata stała · O0043 113\.64 m2 2,08 236,37 23% 54,37 290,74/);
+  assert.match(pdf, /Centralne ogrzewanie - opłata zmienna · O0044 1\.88 GJ 107,35 201,82 23% 46,42 248,24/);
+  assert.match(pdf, /Podgrzanie wody · O0045 0\.31 m3 32,20 9,98 23% 2,30 12,28/);
+  assert.match(pdf, /Razem pozycje 474,84 105,22 580,06 zł/);
+  assert.match(pdf, /wyliczone ze stawki/);
+  // podsumowanie: brutto dla każdej stawki i razem
+  assert.match(pdf, /Netto VAT Brutto stawka podstawowa \(23% \/ 22%\) 448,17 103,09 551,26 stawka obniżona \(8% \/ 7%\) 26,67 2,13 28,80 Razem 474,84 105,22 580,06 Należność ogółem \(brutto\) 580,06 zł/);
+  // rozliczenie: faktura + suma obciążeń = do zapłaty
+  assert.match(pdf, /Faktura \(brutto\) 580,06 Suma obciążeń \+1 128,40 Do zapłaty 1 708,46 zł/);
+  // rata bez <SumaObciazen> – suma z pozycji
+  assert.match(tekst(podgladFaktury(xml('fa3-rata-bez-sumy.xml'), {})), /Faktura \(brutto\) 323,81 Suma obciążeń \+241,10 Do zapłaty 564,91 zł/);
+  // leasing – brutto z faktury, stawka „ zw” ze spacją
+  assert.match(tekst(podgladFaktury(xml('fa3-leasing.xml'), {})), /Rata odsetkowa nr 57 do umowy nr 1000001\/P 1 szt\. 90,08 90,08 zw 0,00 90,08/);
 });

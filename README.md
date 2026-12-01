@@ -103,15 +103,17 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
   Paid costs and received revenue fold under a **Zapłacone / Otrzymane** bar in the tables and under a
   **Pokaż zapłacone** button in the transfer list – only what is still open stays in view; the *Data wyst.* and
   *Termin* headers sort,
-* **unreceived revenue from earlier months** stays at the very top (*Nieotrzymane z poprzednich miesięcy*) until you
-  tick it as received,
+* **open invoices from earlier months carry over**: unreceived revenue and **unpaid costs** stay at the very top
+  (*Nieotrzymane / Niezapłacone z poprzednich miesięcy*) until you tick them; unpaid costs also stay among the transfer
+  cards (with a *z listopada 2026* badge) and the tiles show them in a separate *z poprzednich miesięcy* line,
 * **settlement on the invoice** (`Rozliczenie` – e.g. an instalment for a phone, housing-community charges): the amount
   to pay is the invoice's *DoZaplaty*, not its gross value – the transfer card says *Do zapłaty* with
   "faktura … + obciążenia … = …", the table shows a *do zapłaty* badge, the SMS says it. In the tiles *paid / to pay*
   are transfers (with the settlement), while **costs and operating profit stay at the invoice value** – a lease
   invoice for 90,08 zł interest with a 3 221,52 zł capital instalment is a 90,08 zł cost and a 3 311,60 zł transfer;
   an overpayment (*DoRozliczenia*) means nothing to pay,
-* **PDF** and **XML** for every invoice: *PDF* opens a readable invoice (parties, items, VAT summary, settlement,
+* **PDF** and **XML** for every invoice: *PDF* opens a readable invoice (parties, items with **net, VAT and gross**,
+  VAT summary with gross per rate, settlement,
   payment, notes, attachment, KSeF verification link) with *Save PDF / print*; amounts in payment notes are
   highlighted. *XML* shows / downloads the KSeF file. Downloaded XML is **cached for 30 days**,
 * **⚠ different amount in the notes** – when a note on the invoice (additional description, payment description,
@@ -237,8 +239,10 @@ kreskę przy następnym otwarciu; termin (po terminie na
 czerwono), zapłacone wyszarzone, split payment z kwotą VAT, konto faktora. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
 Zapłacone koszty i otrzymane przychody chowają się pod paskiem **Zapłacone / Otrzymane** (w tabelach) i pod przyciskiem
-**Pokaż zapłacone** (w przelewach) – na wierzchu zostaje tylko to, co otwarte. **Nieotrzymane przychody z poprzednich
-miesięcy** są na samej górze strony, dopóki nie odhaczysz ich jako otrzymanych.
+**Pokaż zapłacone** (w przelewach) – na wierzchu zostaje tylko to, co otwarte. **Otwarte faktury z poprzednich
+miesięcy przechodzą na bieżący**: nieotrzymane przychody i **niezapłacone koszty** są na samej górze strony, dopóki ich
+nie odhaczysz; niezapłacone koszty są też w kartach przelewów (ze znaczkiem „z listopada 2026”), a kafle pokazują je
+w osobnym wierszu „z poprzednich miesięcy” (sumy miesiąca i zysk się nie zmieniają).
 
 **Rozliczenie na fakturze** (`Rozliczenie` – np. rata za telefon, opłaty wspólnoty): do przelewu idzie kwota
 **do zapłaty** z faktury, a nie samo brutto – karta pokazuje „faktura … + obciążenia … = …”, w tabeli jest znaczek
@@ -248,7 +252,7 @@ kosztu i 3 311,60 zł przelewu. Nadpłata „do rozliczenia” = nic do zapłaty
 
 Na dole strony: logo i link dobry.doctor oraz ORCID autora.
 
-**PDF** otwiera czytelną fakturę (strony, pozycje, VAT, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny
+**PDF** otwiera czytelną fakturę (strony, pozycje z **netto, VAT i brutto**, podsumowanie z brutto dla każdej stawki, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny
 KSeF) z przyciskiem *Zapisz PDF / drukuj*; kwoty w uwagach o płatności są podświetlone, a gdy w opisie jest **inna kwota
 niż na fakturze** – ostrzeżenie ⚠ w tabeli, w karcie przelewu i w SMS-ie. **XML** pokazuje / pobiera plik z KSeF.
 Pobrany XML jest trzymany **30 dni** (`~/.node-red/afya-ksef/<id-węzła>-xml/`), potem pobierany od nowa.

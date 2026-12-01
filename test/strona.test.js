@@ -113,7 +113,8 @@ test('strona: sekcja „Do przelewu” – konto, kwota, tytuł do skopiowania; 
   const surowa = fakturyTestowe().lista.find((f) => f.invoiceNumber === hm.numer);
   hm.platnosc = czytajPlatnosc(xmlFaktury(surowa, { termin: '2000-01-10', mpp: true }));
   const html = stronaFaktur(s, {});
-  assert.match(html, /<h2 id="przelewy">Do przelewu <span class="ile">1 faktura do zapłaty · 615,00 zł<\/span>/);
+  // + niezapłacony koszt z poprzedniego miesiąca (369,00) – przechodzi do „Do przelewu”
+  assert.match(html, /<h2 id="przelewy">Do przelewu <span class="ile">2 faktury do zapłaty · 984,00 zł<\/span>/);
   assert.match(html, /<dt>Konto<\/dt><dd><span class="mono">61 1090 1014 0000 0712 1981 2874<\/span><button type="button" class="kp" data-c="61109010140000071219812874"/);
   assert.match(html, /<dt>Kwota brutto<\/dt><dd><span class="duza cv">615,00<\/span><span class="wal">zł<\/span><button type="button" class="kp" data-c="615,00"/);
   assert.match(html, /<dt>VAT \(MPP\)<\/dt><dd><span class="cv tyt">115,00<\/span>/);
@@ -130,7 +131,7 @@ test('strona: sekcja „Do przelewu” – konto, kwota, tytuł do skopiowania; 
 
   hm.platnosc = czytajPlatnosc(xmlFaktury(surowa, { zaplacono: true }));
   const zap = stronaFaktur({ ...s, trybPrzelewu: 'netto', separator: '.' }, {});
-  assert.match(zap, /wszystko zapłacone/);
+  assert.match(zap, /Do przelewu <span class="ile">1 faktura do zapłaty · 300.00 zł/); // tylko zaległy z poprzedniego miesiąca
   assert.match(zap, /<article class="pz zap"/);
   assert.match(zap, /<dt>Kwota netto<\/dt><dd><span class="duza cv">500.00<\/span>/);
 
@@ -249,7 +250,7 @@ test('strona: odhaczenie „zapłacona” – kółko w tabeli, przycisk w karci
   assert.ok(html.includes(`name="wartosc" value="0"><button type="submit" class="zb on"`));
   assert.match(html, /<button type="submit" class="pzb on"[^>]*><span class="ik"><\/span>Zapłacona<span class="cf">· cofnij<\/span><\/button>/);
   assert.match(html, /<span class="beacon bc-zap">✓ zapłacona<\/span>/);
-  assert.match(html, /wszystko zapłacone/);
+  assert.match(html, /Do przelewu <span class="ile">1 faktura do zapłaty · 369,00 zł/); // zostaje zaległy z poprzedniego miesiąca
   // zapłacone: karty zwinięte pod przyciskiem, w tabeli – pod paskiem „Zapłacone”
   assert.match(html, /<details class="kreska-d"><summary class="kreska"><span class="kb"><span class="zw-p">▸<\/span><span class="pk-p">Pokaż zapłacone<\/span><span class="pk-u">Ukryj zapłacone<\/span><small>· 1 faktura · 615,00 zł<\/small>/);
   assert.match(html, /<tr class="zw-t"><td colspan="8"><input type="checkbox" class="zw-c" id="zw-koszty"><label for="zw-koszty"><span class="zw-p">▸<\/span>Zapłacone · 1 faktura · 500,00 zł/);
@@ -378,7 +379,8 @@ test('odhaczenie bez przeładowania: POST z Accept: application/json → fragmen
   assert.match(j.wiersz, /<button type="submit" class="zb on"/);
   assert.ok(j.karta.startsWith(`<article class="pz zap" id="p-${hm.ksef}">`));
   assert.match(j.kafle, /✓ wydano <small>\(1\)<\/small><\/span><b>500,00 zł/);
-  assert.equal(j.przelewyIle, 'wszystko zapłacone');
+  assert.equal(j.przelewyIle, '1 faktura do zapłaty · 369,00 zł'); // zaległy koszt z poprzedniego miesiąca
+  assert.equal(j.zalegleId, '');
   // formularze we fragmentach wysyłają dalej na ten sam adres (z tokenem i miesiącem)
   assert.ok(j.karta.includes(`action="?m=${biez}&amp;token=tok"`));
   zamknij();
@@ -437,4 +439,43 @@ test('strona: nieotrzymane przychody z poprzednich miesięcy na samej górze, do
   html = stronaFaktur(s, {});
   assert.match(html, /<label for="zw-przychody"><span class="zw-p">▸<\/span>Otrzymane · 1 faktura · 1 080,00 zł<span class="zw-h">pokaż<\/span><\/label>/);
   assert.match(html, /<th title="otrzymana"><label for="zw-przychody" class="so"/);
+});
+
+test('strona: niezapłacone koszty z poprzednich miesięcy przechodzą na bieżący – na górę i do „Do przelewu”', () => {
+  const { biez, poprz, stan: s } = stan('brutto');
+  const stary = s.miesiace[poprz].koszty[0];
+  let html = stronaFaktur(s, {});
+  const gora = html.indexOf('<section class="zal zal-k" id="zalegle-k">');
+  assert.ok(gora > 0 && gora < html.indexOf('<div class="mies">'), 'sekcja nad nawigacją miesięcy');
+  assert.match(html, /⏳ Niezapłacone z poprzednich miesięcy <span class="ile">1 faktura · 369,00 zł brutto<\/span>/);
+  assert.ok(html.slice(gora).includes(`<tr id="k-${stary.ksef}">`));
+  // karta w „Do przelewu” ze znaczkiem miesiąca, przed kartą bieżącego miesiąca
+  const prz = html.slice(html.indexOf('<h2 id="przelewy">'));
+  assert.match(prz, /Do przelewu <span class="ile">2 faktury do zapłaty · 984,00 zł/);
+  assert.ok(prz.includes(`<article class="pz" id="p-${stary.ksef}">`));
+  assert.ok(prz.indexOf(`id="p-${stary.ksef}"`) < prz.indexOf(`id="p-${s.miesiace[biez].koszty[0].ksef}"`));
+  const DOP = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+  assert.match(prz, new RegExp(`<span class="bd b-r pz-m"[^>]*>z ${DOP[Number(poprz.slice(5)) - 1]} ${poprz.slice(0, 4)}</span>`));
+  // kafle bieżącego miesiąca: osobny wiersz zaległych (nie zmienia sum miesiąca ani zysku)
+  assert.match(html, /<div class="rw zl"><span>↩ do zapłaty z poprzednich miesięcy <small>\(1\)<\/small><\/span><b>369,00 zł<\/b><\/div>/);
+  assert.match(html, /<div class="rw zl"><span>↩ czekamy z poprzednich miesięcy <small>\(1\)<\/small><\/span><b>2 160,00 zł<\/b><\/div>/);
+  // w swoim miesiącu – bez sekcji zaległych i bez znaczka
+  const wPoprz = stronaFaktur(s, { miesiac: poprz });
+  assert.doesNotMatch(wPoprz, /id="zalegle-k"|class="bd b-r pz-m"/);
+  // odhaczenie zaległego kosztu: nagłówki do podmiany w miejscu
+  s.zaplacone = { [stary.ksef]: { czas: new Date().toISOString() } };
+  const fr = fragmentyPoOdhaczeniu(s, stary, {});
+  assert.equal(fr.zalegleId, 'zalegle-k');
+  assert.equal(fr.zalegleIle, 'wszystko zapłacone ✓');
+  assert.equal(fr.przelewyIle, '1 faktura do zapłaty · 615,00 zł');
+  assert.doesNotMatch(fr.kafle, /do zapłaty z poprzednich/);
+  assert.ok(fr.karta.startsWith(`<article class="pz zap" id="p-${stary.ksef}">`));
+  assert.match(fr.karta, /class="bd b-r pz-m"/);
+  html = stronaFaktur(s, {});
+  assert.doesNotMatch(html, /id="zalegle-k"/);
+  assert.ok(!html.slice(html.indexOf('<h2 id="przelewy">')).includes(`id="p-${stary.ksef}"`));
+  // korekta na minus i nadpłata – nie przechodzą
+  s.zaplacone = {};
+  stary.brutto = -369;
+  assert.doesNotMatch(stronaFaktur(s, {}), /id="zalegle-k"/);
 });
