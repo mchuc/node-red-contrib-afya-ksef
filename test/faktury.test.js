@@ -69,7 +69,7 @@ test('SMS: szablon, kwota wg trybu, bez polskich znaków i typografii', () => {
   const t = F.tekstSms(F.DOMYSLNY_SZABLON_PRZYCHODU, pola('netto'));
   assert.equal(t, 'Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/1/11, KSeF 1111111111-20261103-0100000000AA-01');
   const ascii = F.tekstSms(F.DOMYSLNY_SZABLON_PRZYCHODU + ' „%typ%” %data% %nieznane%', pola('netto'), true);
-  assert.equal(ascii, 'Przychod 1 234,50 zl netto - Firma Pacjenta S.A., FV FV/1/11, KSeF 1111111111-20261103-0100000000AA-01 "VAT" 03.11.2026 %nieznane%');
+  assert.equal(ascii, 'Przychod 1 234,50 zl netto - Firma Pacjenta S.A., FV FV/1/11, KSeF 1111111111-20261103-0100000000AA-01 "VAT" 2026-11-03 %nieznane%');
   assert.match(ascii, /^[\x20-\x7e]+$/); // sam ASCII → 160 znaków w SMS
 });
 

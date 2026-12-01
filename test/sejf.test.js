@@ -165,6 +165,7 @@ test('wniosek o certyfikat: dokument podpisany poza Node-RED (jak Profil Zaufany
 
 function uruchom({ config = {}, credentials = {}, userDir = katalog(), fetch } = {}) {
   let Konstruktor;
+  const zapisaneDane = [];
   const stack = [];
   const dodaj = (method) => (sciezka, handle) => stack.push({ route: { path: sciezka, methods: { [method]: true }, stack: [{ handle }] } });
   const RED = {
@@ -187,6 +188,9 @@ function uruchom({ config = {}, credentials = {}, userDir = katalog(), fetch } =
       },
       registerType(nazwa, ctor) {
         Konstruktor = ctor;
+      },
+      addCredentials(id, c) {
+        zapisaneDane.push([id, c]);
       },
     },
   };
@@ -211,7 +215,7 @@ function uruchom({ config = {}, credentials = {}, userDir = katalog(), fetch } =
       w.route.stack[0].handle({ headers, query, body, baseUrl: '', path: '/afya/ksef', ip: '10.0.0.9', secure: false }, res);
     });
   };
-  return { node, zadanie, userDir, przywroc: () => (globalThis.fetch = prawdziwy) };
+  return { node, zadanie, userDir, zapisaneDane, przywroc: () => (globalThis.fetch = prawdziwy) };
 }
 
 const ciastko = (odp) => (odp.naglowki['Set-Cookie'] || '').split(';')[0];
@@ -287,7 +291,8 @@ test('węzeł + strona: tworzenie sejfu na stronie, restart = sejf zamknięty (S
   // zarządzanie: zamknij → strona znowu pyta o hasło
   const zarz = (await w.zadanie('get', { cookie: c2, query: { sejf: '1' } })).body;
   assert.match(zarz, /🔓 Sejf otwarty[\s\S]*Zmień hasło do sejfu[\s\S]*Wymień token albo certyfikat[\s\S]*Certyfikat KSeF z kluczem wygenerowanym w sejfie[\s\S]*Zalecane jest logowanie tokenem KSeF[\s\S]*Usuń sejf/);
-  assert.equal((zarz.match(/<details class="sek[^"]*">/g) || []).length, 5, 'wszystkie sekcje (4 + droga z podpisem) zwinięte');
+  assert.equal((zarz.match(/<details class="sek[^"]*">/g) || []).length, 6, 'wszystkie sekcje (5 + droga z podpisem) zwinięte');
+  assert.match(zarz, /<summary>Rachunek do przelewów <span class="sk sk-b">nie dodany<\/span><\/summary>/);
   assert.doesNotMatch(zarz, /<details[^>]* open>/);
 
   // wymiana tokena (np. po unieważnieniu starego): złe hasło – sekcja rozwinięta z błędem, dobre – nowy token działa
@@ -382,12 +387,70 @@ test('węzeł + strona: token w sejfie + dokument podpisany „Profilem Zaufanym
   assert.match((await w.zadanie('post', { cookie: c, body: { akcja: 'sejf-certyfikat', zrodlo: 'podpis', xmlPodpisany: podpisany, hasloSejfu: HASLO } })).body, /Dokument do podpisu wygasł/);
 });
 
-test('węzeł: bez sejfu po staremu (dane logowania w ustawieniach), sejf bez strony – czerwony status', () => {
+test('węzeł: dane ze starszej wersji – token z ustawień do sejfu jednorazowo, jawne pliki zaszyfrowane i skasowane; rachunek w sejfie', async (t) => {
   restart();
-  const bez = uruchom({ config: { sejf: false }, credentials: { token: 'x', hasloStrony: 'h' } });
-  assert.doesNotMatch(JSON.stringify(bez.node.statusy), /vault/);
-  bez.przywroc();
-  const bezStrony = uruchom({ config: { strona: false } });
-  assert.match(bezStrony.node.statusy.at(-1).text, /vault needs the web page/);
+  const a = atrapaKsef();
+  a.stan.token = TOKEN;
+  const userDir = katalog();
+  const k = path.join(userDir, 'afya-ksef');
+  // jawne pliki z wersji 1.2.1
+  fs.mkdirSync(path.join(k, 'n1-xml'), { recursive: true });
+  fs.writeFileSync(path.join(k, 'n1.json'), JSON.stringify({ nip: MY.nip, srodowisko: 'test', typDaty: 'Issue', firma: 'Firma Stara Sp. z o.o.', widziane: [], miesiace: {}, aktualizacja: new Date().toISOString() }));
+  fs.writeFileSync(path.join(k, 'n1-zaplacone.json'), JSON.stringify({ 'KSEF-STARY-NUMER-000000000001': { czas: '2026-11-01T10:00:00.000Z' } }));
+  fs.writeFileSync(path.join(k, 'n1-xml', 'KSEF-STARY-NUMER-000000000001.xml'), '<Faktura>jawna</Faktura>');
+  let w = uruchom({ credentials: { token: TOKEN, hasloStrony: 'haslo-strony' }, config: { metoda: 'token' }, userDir, fetch: a.fetch });
+  t.after(() => w.przywroc());
+  assert.match(w.node.statusy.at(-1).text, /vault: create it on the web page/);
+  const m0 = await w.node.wyslij({});
+  assert.equal(m0.payload.sejf, 'brak');
+  assert.equal(a.stan.wywolania.length, 0, 'token z ustawień nie jest używany – tylko sejf');
+
+  // strona proponuje przeniesienie tokena z ustawień
+  const c = ciastko(await w.zadanie('post', { body: { haslo: 'haslo-strony' } }));
+  const formularz = (await w.zadanie('get', { cookie: c })).body;
+  assert.match(formularz, /<input type="radio" name="metoda" value="ustawienia" checked> token z ustawień węzła/);
+  assert.match(formularz, /Przeniesiemy go do sejfu jednorazowo/);
+  assert.ok(!formularz.includes(TOKEN), 'token nie trafia na stronę');
+  // zły rachunek → błąd, nic nie zapisane
+  const zly = await w.zadanie('post', { cookie: c, body: { akcja: 'sejf-utworz', metoda: 'ustawienia', rachunek: '61 1090 1014 0000 0712 1981 2875', hasloSejfu: HASLO, hasloSejfu2: HASLO } });
+  assert.equal(zly.status, 400);
+  assert.match(zly.body, /Numer rachunku do przelewów jest niepoprawny/);
+  assert.ok(!fs.existsSync(path.join(k, 'n1-sejf.json')));
+  // przeniesienie: PL, spacje i myślniki w numerze rachunku nie przeszkadzają
+  const utw = await w.zadanie('post', { cookie: c, body: { akcja: 'sejf-utworz', metoda: 'ustawienia', rachunek: 'PL61 1090-1014 0000 0712 1981 2874', hasloSejfu: HASLO, hasloSejfu2: HASLO } });
+  assert.equal(utw.status, 303);
+  await czekajNa(() => w.node.wyslane.length > 0);
+  assert.equal(w.node.wyslane[0].payload.ok, true, 'logowanie tokenem z sejfu');
+  assert.deepEqual(w.zapisaneDane, [['n1', { hasloStrony: 'haslo-strony' }]], 'token usunięty z ustawień węzła');
+  assert.equal(w.node.credentials.token, undefined);
+  // jawne pliki → zaszyfrowane, jawne skasowane
+  assert.ok(!fs.existsSync(path.join(k, 'n1.json')) && !fs.existsSync(path.join(k, 'n1-zaplacone.json')) && !fs.existsSync(path.join(k, 'n1-xml', 'KSEF-STARY-NUMER-000000000001.xml')));
+  const s = utworzSejf(path.join(k, 'n1-sejf.json'));
+  assert.deepEqual(JSON.parse(s.czytajZaszyfrowany(path.join(k, 'n1-zaplacone.enc'))), { 'KSEF-STARY-NUMER-000000000001': { czas: '2026-11-01T10:00:00.000Z' } });
+  assert.equal(s.czytajZaszyfrowany(path.join(k, 'n1-xml', 'KSEF-STARY-NUMER-000000000001.xml.enc')), '<Faktura>jawna</Faktura>');
+  assert.equal(s.dane().rachunek, '61109010140000071219812874');
+  const wszystkie = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? wszystkie(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const plik of wszystkie(k)) {
+    const tresc = fs.readFileSync(plik);
+    assert.ok(!tresc.includes(TOKEN) && !tresc.includes('Firma Stara') && !tresc.includes('KSEF-STARY') && !tresc.includes('61109010140000071219812874'), `jawne dane w ${plik}`);
+  }
+  // strona: rachunek widać tylko jako 6 ostatnich cyfr
+  const zarz = (await w.zadanie('get', { cookie: c, query: { sejf: '1' } })).body;
+  assert.match(zarz, /rachunek do przelewów <b>•••• 812874<\/b>/);
+  assert.ok(!zarz.includes('61109010140000071219812874') && !zarz.includes('61 1090'));
+
+  // po restarcie zamknięty sejf = nieczytelne faktury, strona ich nie pokazuje
+  restart();
+  w.przywroc();
+  w = uruchom({ credentials: { hasloStrony: 'haslo-strony' }, userDir, fetch: a.fetch });
+  assert.match(w.node.statusy.at(-1).text, /vault locked/);
+  assert.match((await w.zadanie('get', { cookie: c })).body, /🔒 Sejf zamknięty/);
+  assert.equal((await w.zadanie('post', { cookie: c, body: { akcja: 'zaplacono', ksef: 'KSEF-STARY-NUMER-000000000001', wartosc: '1' } })).status, 423);
+
+  // bez hasła i tokenu strony – nie ma gdzie otworzyć sejfu
+  restart();
+  w.przywroc();
+  const bezStrony = uruchom({ credentials: {} });
+  assert.match(bezStrony.node.statusy.at(-1).text, /set a page password or token/);
   bezStrony.przywroc();
 });

@@ -3,7 +3,7 @@
         "id": "dfca366fec3a6fb8",
         "type": "comment",
         "name": "KSeF → SMS every 2 h · read me / przeczytaj mnie",
-        "info": "## KSeF → SMS every 2 hours (8:00–20:00)\n\n**every 2 h, 8–20** (afya-week-calendar) sends a tick every 2 hours between 8:00 and 20:00, every day.\n**KSeF – my company** reads this month's and last month's invoices from KSeF and texts every\n**new sales invoice** (revenue) and **new purchase invoice** (cost): amount, company, bank account, due date, KSeF number.\n\n* **new revenue? / new cost?** – pass on only a non-empty `payload.tekstPrzychody` / `payload.tekstKoszty`,\n* **SMS revenue / SMS cost** – put just the text in `msg.payload`,\n* **vault locked? / SMS vault** – after a Node-RED restart the vault is locked: the node does not ask KSeF and gives a text in `payload.tekstSejf` (once),\n* **SMS to phone** – builds the gateway URL (one function = one phone number; copy it for more people),\n* **SMS gateway** – HTTP request; the gateway token goes in the `X-SMS-Token` header,\n* invoice page: `http://<node-red>:1880/afya/ksef` – set a page password or token in the KSeF node.\n\nTo set: company NIP and a page password in **KSeF – my company** (vault on), `NUMBER` and `GATEWAY` in **SMS to phone**,\nthe token in **SMS gateway**. Deploy, open the page and **create the vault**: paste a KSeF token with only\n*przeglądanie faktur* (recommended) and choose a vault password – it is asked for after every restart. The first check only remembers the invoices –\nSMS messages start with the second one. **test SMS** sends the newest invoices right away.\n\nNo afya-week-calendar? Use an *inject* node with cron `0 8-20/2 * * *`.\nOne check = 4 KSeF queries; KSeF allows 20 per hour.\n\n## Po polsku\n\nCo 2 godziny (8–20) węzeł **KSeF – my company** sprawdza faktury i wysyła SMS o każdej **nowej fakturze sprzedaży**\n(przychód) i **zakupu** (koszt). Ustaw: NIP firmy i hasło strony w węźle KSeF (sejf włączony), `NUMBER` i `GATEWAY` w funkcji **SMS to phone**,\ntoken w węźle **SMS gateway**. Wdróż, otwórz stronę i **utwórz sejf**: wklej token KSeF tylko z *przeglądaniem faktur*\n(zalecane) i ustaw hasło do sejfu – strona zapyta o nie po każdym restarcie (do tego czasu przychodzi 1 SMS).\nPierwsze sprawdzenie tylko zapamiętuje faktury – SMS-y przychodzą od drugiego. **test SMS** wysyła najnowsze faktury.",
+        "info": "## KSeF → SMS every 2 hours (8:00–20:00)\n\n**every 2 h, 8–20** (afya-week-calendar) sends a tick every 2 hours between 8:00 and 20:00, every day.\n**KSeF – my company** reads this month's and last month's invoices from KSeF and texts every\n**new sales invoice** (revenue) and **new purchase invoice** (cost): amount, company, bank account, due date, KSeF number.\n\n* **new revenue? / new cost?** – pass on only a non-empty `payload.tekstPrzychody` / `payload.tekstKoszty`,\n* **SMS revenue / SMS cost** – put just the text in `msg.payload`,\n* **vault locked? / SMS vault** – after a Node-RED restart the vault is locked: the node does not ask KSeF and gives a text in `payload.tekstSejf` (once),\n* **SMS to phone** – builds the gateway URL (one function = one phone number; copy it for more people),\n* **SMS gateway** – HTTP request; the gateway token goes in the `X-SMS-Token` header,\n* invoice page: `http://<node-red>:1880/afya/ksef` – set a page password or token in the KSeF node.\n\nTo set: company NIP and a page password in **KSeF – my company** (the vault is the only way), `NUMBER` and `GATEWAY` in **SMS to phone**,\nthe token in **SMS gateway**. Deploy, open the page and **create the vault**: paste a KSeF token with only\n*przeglądanie faktur* (recommended) and choose a vault password – it is asked for after every restart. The first check only remembers the invoices –\nSMS messages start with the second one. **test SMS** sends the newest invoices right away.\n\nNo afya-week-calendar? Use an *inject* node with cron `0 8-20/2 * * *`.\nOne check = 4 KSeF queries; KSeF allows 20 per hour.\n\n## Po polsku\n\nCo 2 godziny (8–20) węzeł **KSeF – my company** sprawdza faktury i wysyła SMS o każdej **nowej fakturze sprzedaży**\n(przychód) i **zakupu** (koszt). Ustaw: NIP firmy i hasło strony w węźle KSeF (sejf jest obowiązkowy), `NUMBER` i `GATEWAY` w funkcji **SMS to phone**,\ntoken w węźle **SMS gateway**. Wdróż, otwórz stronę i **utwórz sejf**: wklej token KSeF tylko z *przeglądaniem faktur*\n(zalecane) i ustaw hasło do sejfu – strona zapyta o nie po każdym restarcie (do tego czasu przychodzi 1 SMS).\nPierwsze sprawdzenie tylko zapamiętuje faktury – SMS-y przychodzą od drugiego. **test SMS** wysyła najnowsze faktury.",
         "x": 330,
         "y": 220,
         "wires": []
@@ -130,10 +130,7 @@
         "lang": "auto",
         "srodowisko": "prod",
         "nip": "",
-        "metoda": "token",
         "identyfikator": "certificateSubject",
-        "nazwaCert": "",
-        "nazwaKlucza": "",
         "kwoty": "brutto",
         "typDaty": "Issue",
         "poprzedni": true,
@@ -146,9 +143,9 @@
         "przelewy": true,
         "kwotaPrzelewu": "brutto",
         "separator": ".",
+        "formatPrzelewow": "nest-xml",
         "variableName": "",
         "scope": "global",
-        "strona": true,
         "tytulStrony": "",
         "sciezka": "afya/ksef",
         "x": 530,
@@ -160,7 +157,6 @@
                 "6b2ffe6e05a9ef5d"
             ]
         ],
-        "sejf": true,
         "przypomnienieSejfu": "raz"
     },
     {
@@ -377,7 +373,7 @@
         "type": "global-config",
         "env": [],
         "modules": {
-            "node-red-contrib-afya-ksef": "1.2.2",
+            "node-red-contrib-afya-ksef": "1.4.0",
             "node-red-contrib-afya-week-calendar": "0.3.0"
         }
     }

@@ -3,7 +3,7 @@
     "id": "46b88d994496e129",
     "type": "comment",
     "name": "KSeF → SMS · przychody i koszty osobno · przeczytaj mnie",
-    "info": "## KSeF → SMS: przychody i koszty osobno\n\nWęzeł **KSeF – przychodnia** sprawdza co godzinę faktury z KSeF bieżącego i poprzedniego miesiąca:\nsprzedaż = **przychody**, zakupy = **koszty**. Nowa faktura sprzedaży i nowa faktura zakupu idą **osobnymi SMS-ami**\n(`payload.tekstPrzychody` i `payload.tekstKoszty`), każdy według własnego szablonu – z numerem faktury i numerem KSeF.\n\n* **co 1 h, 7–21** – harmonogram (czas serwera, ustaw `TZ=Europe/Warsaw`); KSeF pozwala na 20 zapytań o faktury na godzinę,\n  jedno sprawdzenie to 4 zapytania – nie sprawdzaj częściej niż co 15 min,\n* **nowy przychód? / nowy koszt?** – przepuszczają tylko niepusty tekst, więc SMS idzie tylko gdy coś nowego,\n* **SMS przychód / SMS koszt** – w `msg.payload` zostaje sam tekst,\n* **sejf zamknięty? / SMS sejf** – po restarcie Node-RED sejf z tokenem jest zamknięty: węzeł nie pyta KSeF i raz daje\n  tekst w `payload.tekstSejf` („otwórz stronę i podaj hasło do sejfu”),\n* **Właściciel, Księgowa** – jedna funkcja = jeden numer; np. przychody do właściciela, koszty do obu,\n* **bramka SMS** – zapytanie HTTP z tokenem w nagłówku `X-SMS-Token`,\n* **afya/ksef/dane** – cały wynik do MQTT (retain), np. dla Home Assistanta.\n\n## Do ustawienia\n\n1. W węźle **KSeF – przychodnia**: NIP firmy i hasło strony z fakturami (sejf jest włączony). Wdróż, otwórz stronę\n   `http://<node-red>:1880/afya/ksef` i **utwórz sejf**: wklej **token KSeF** (Aplikacja Podatnika KSeF → Tokeny, tylko\n   uprawnienie *przeglądanie faktur* – zalecane) albo wgraj **certyfikat KSeF** (`.crt` + `.key`), ustaw hasło do sejfu.\n   Po każdym restarcie strona zapyta o to hasło.\n2. Numery w funkcjach **Właściciel** i **Księgowa** oraz adres bramki (`BRAMKA`).\n3. Token w węźle **bramka SMS** (nagłówek `X-SMS-Token`) – albo nagłówki, jakich wymaga Twoja bramka.\n4. Adres brokera w węźle MQTT.\n5. Kliknij **test SMS (msg.test)** – przyjdzie najnowsza faktura sprzedaży i zakupu.\n\nPierwsze sprawdzenie po wdrożeniu tylko zapamiętuje faktury – SMS-y przychodzą od drugiego.\nStrona z fakturami (dwie tabele + **Do przelewu** z kontami do skopiowania): `http://<node-red>:1880/afya/ksef`.",
+    "info": "## KSeF → SMS: przychody i koszty osobno\n\nWęzeł **KSeF – przychodnia** sprawdza co godzinę faktury z KSeF bieżącego i poprzedniego miesiąca:\nsprzedaż = **przychody**, zakupy = **koszty**. Nowa faktura sprzedaży i nowa faktura zakupu idą **osobnymi SMS-ami**\n(`payload.tekstPrzychody` i `payload.tekstKoszty`), każdy według własnego szablonu – z numerem faktury i numerem KSeF.\n\n* **co 1 h, 7–21** – harmonogram (czas serwera, ustaw `TZ=Europe/Warsaw`); KSeF pozwala na 20 zapytań o faktury na godzinę,\n  jedno sprawdzenie to 4 zapytania – nie sprawdzaj częściej niż co 15 min,\n* **nowy przychód? / nowy koszt?** – przepuszczają tylko niepusty tekst, więc SMS idzie tylko gdy coś nowego,\n* **SMS przychód / SMS koszt** – w `msg.payload` zostaje sam tekst,\n* **sejf zamknięty? / SMS sejf** – po restarcie Node-RED sejf z tokenem jest zamknięty: węzeł nie pyta KSeF i raz daje\n  tekst w `payload.tekstSejf` („otwórz stronę i podaj hasło do sejfu”),\n* **Właściciel, Księgowa** – jedna funkcja = jeden numer; np. przychody do właściciela, koszty do obu,\n* **bramka SMS** – zapytanie HTTP z tokenem w nagłówku `X-SMS-Token`,\n* **afya/ksef/dane** – cały wynik do MQTT (retain), np. dla Home Assistanta.\n\n## Do ustawienia\n\n1. W węźle **KSeF – przychodnia**: NIP firmy i hasło strony z fakturami (sejf jest obowiązkowy – token wpisujesz tylko na stronie). Wdróż, otwórz stronę\n   `http://<node-red>:1880/afya/ksef` i **utwórz sejf**: wklej **token KSeF** (Aplikacja Podatnika KSeF → Tokeny, tylko\n   uprawnienie *przeglądanie faktur* – zalecane) albo wgraj **certyfikat KSeF** (`.crt` + `.key`), opcjonalnie rachunek do przelewów, ustaw hasło do sejfu.\n   Po każdym restarcie strona zapyta o to hasło.\n2. Numery w funkcjach **Właściciel** i **Księgowa** oraz adres bramki (`BRAMKA`).\n3. Token w węźle **bramka SMS** (nagłówek `X-SMS-Token`) – albo nagłówki, jakich wymaga Twoja bramka.\n4. Adres brokera w węźle MQTT.\n5. Kliknij **test SMS (msg.test)** – przyjdzie najnowsza faktura sprzedaży i zakupu.\n\nPierwsze sprawdzenie po wdrożeniu tylko zapamiętuje faktury – SMS-y przychodzą od drugiego.\nStrona z fakturami (dwie tabele + **Do przelewu** z kontami do skopiowania): `http://<node-red>:1880/afya/ksef`.",
     "x": 250,
     "y": 40,
     "wires": []
@@ -57,10 +57,7 @@
     "lang": "auto",
     "srodowisko": "prod",
     "nip": "",
-    "metoda": "token",
     "identyfikator": "certificateSubject",
-    "nazwaCert": "",
-    "nazwaKlucza": "",
     "kwoty": "brutto",
     "typDaty": "Issue",
     "poprzedni": true,
@@ -73,9 +70,9 @@
     "przelewy": true,
     "kwotaPrzelewu": "brutto",
     "separator": ".",
+    "formatPrzelewow": "nest-xml",
     "variableName": "ksef",
     "scope": "global",
-    "strona": true,
     "tytulStrony": "",
     "sciezka": "afya/ksef",
     "x": 400,
@@ -88,7 +85,6 @@
         "5ee0d92746ed3e97"
       ]
     ],
-    "sejf": true,
     "przypomnienieSejfu": "raz"
   },
   {

@@ -18,16 +18,18 @@ KSeF number each with a *copy* button, a big due date and a red *PO TERMINIE* (o
 
 ### Set up
 
-1. **KSeF – my company** – company NIP and a page password. The **vault** is on: nothing secret goes into Node-RED.
+1. **KSeF – my company** – company NIP and a page password. The **vault** is the only way: nothing secret goes into Node-RED.
 2. **SMS to phone** – `NUMBER` (48 + 9 digits) and `GATEWAY` (your SMS gateway URL). One function = one phone; copy it for more people.
 3. **SMS gateway** – your gateway token in the `X-SMS-Token` header.
 4. Deploy, open `http://<node-red>:1880/afya/ksef` and **create the vault**: paste a KSeF token with only
-   *przeglądanie faktur* (recommended) – or upload `.crt` + `.key` – and choose a vault password.
+   *przeglądanie faktur* (recommended) – or upload `.crt` + `.key` – optionally the bank account you pay from, and choose a vault password.
+   Invoices saved on disk are encrypted with a key kept in the vault.
 5. The first check only remembers the invoices – SMS messages start with the second one. **test SMS** sends the newest invoices at once.
 
 After every Node-RED restart the vault is locked: the node does not ask KSeF and **vault locked?** sends one SMS
 ("open the page and enter the vault password"). On the page you can also get a KSeF certificate whose private key is
-generated in the vault and never leaves it.
+generated in the vault and never leaves it, and a transfer file (XML / CSV / Excel) from the ticked invoices –
+a draft that whoever approves the transfers in the bank must check.
 
 How it works: the KSeF node puts the SMS texts in `msg.payload.tekstPrzychody` (revenue) and `msg.payload.tekstKoszty` (costs);
 **new revenue? / new cost?** let through only non-empty ones, **SMS revenue / SMS cost** move the text to `msg.payload`.
@@ -41,7 +43,7 @@ Co 2 godziny (8–20) przepływ pyta **KSeF** o faktury bieżącego miesiąca i 
 (przychód) i **zakupu** (koszt): kwota, kontrahent, konto, termin płatności i **numer KSeF**. Ten sam węzeł daje stronę
 z dziennikiem przychodów i kosztów, kaflami pieniędzy i kartami **Do przelewu** (wszystko do skopiowania).
 
-Ustaw: NIP i hasło strony w węźle **KSeF – my company** (sejf włączony), `NUMBER` i `GATEWAY` w funkcji
+Ustaw: NIP i hasło strony w węźle **KSeF – my company** (sejf jest obowiązkowy), `NUMBER` i `GATEWAY` w funkcji
 **SMS to phone**, token bramki w węźle **SMS gateway**. Wdróż, otwórz stronę i **utwórz sejf**: wklej token KSeF tylko
 z *przeglądaniem faktur* (zalecane) i ustaw hasło do sejfu – po restarcie strona o nie zapyta, a do tego czasu
 przychodzi jeden SMS. Pierwsze sprawdzenie tylko zapamiętuje faktury.

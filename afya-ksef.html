@@ -63,20 +63,15 @@
         name: 'Name', namePh: 'e.g. KSeF – clinic', lang: 'Labels', langAuto: 'system language ({l})',
         secAccount: 'KSeF account', env: 'Environment', envProd: 'Production (real invoices)',
         envDemo: 'Demo (pre-production)', envTest: 'Test', nip: 'Company NIP', nipPh: '10 digits, e.g. 1111111111',
-        method: 'Log in with', methodToken: 'KSeF token', methodCert: 'KSeF certificate (.crt + .key)',
-        token: 'KSeF token', tokenHint: 'Generate it in <i>Aplikacja Podatnika KSeF</i> → <i>Tokeny</i>; reading invoices needs only ' +
-          'the permission <b>przeglądanie faktur</b> (<code>InvoiceRead</code>).',
-        cert: 'Certificate', key: 'Private key', keyPw: 'Key password', choose: 'Choose file…',
-        loaded: 'loaded', notLoaded: 'not loaded', readErr: 'cannot read the file',
         identify: 'Identify by', idSubject: 'certificate subject (NIP / PESEL)', idFingerprint: 'certificate fingerprint (SHA-256)',
-        certHint: 'KSeF certificate of type <b>Uwierzytelnianie</b> from <i>Aplikacja Podatnika KSeF</i>: the <code>.crt</code> file, ' +
-          'the <code>.key</code> file and the password set when the key was generated. The files are stored as Node-RED credentials.',
-        credHint: 'Stored as Node-RED credentials – never exported with the flow.',
-        vault: 'Keep the token / certificate in a vault (recommended)',
-        vaultHint: 'You enter the token (or certificate) on the <b>web page</b>, not here: it is encrypted with a vault password ' +
-          'that is stored nowhere. After every Node-RED restart the page asks for that password – until then the node does ' +
-          'not connect to KSeF. Recommended: a KSeF token with only the <b>przeglądanie faktur</b> permission. Needs ' +
-          '<b>Show a web page</b> with a password. On saving, token and certificate fields here are cleared.',
+        idHint: 'Only when the vault holds a KSeF certificate.',
+        secVault: 'Vault – KSeF token / certificate',
+        vaultHint: 'The KSeF token (or certificate) is never typed here – only on the <b>web page</b> (section <i>Invoice page</i> ' +
+          'below needs a password or token): it goes into a vault encrypted with a vault password that is stored nowhere. ' +
+          'The vault also holds the key that encrypts the invoices saved on disk. After every Node-RED restart the page asks ' +
+          'for that password – until then the node does not connect to KSeF. Recommended: a KSeF token with only the ' +
+          '<b>przeglądanie faktur</b> permission. A token / certificate from an older version kept in the node settings is ' +
+          'moved into the vault once (the page offers it) and removed from Node-RED.',
         reminder: 'Vault locked', remOnce: 'SMS text once after a restart', remAlways: 'SMS text at every check until unlocked',
         reminderHint: 'While the vault is locked the node does not ask KSeF; <code>msg.payload.tekstSejf</code> carries a text to send.',
         sVault: 'Log in: <b>token / certificate from the vault</b> (password on the web page after every restart), NIP <code>{n}</code>, {e}.',
@@ -94,10 +89,13 @@
         transfers: 'Read bank account, due date and split payment from purchase invoices (downloads each invoice XML once)',
         transferAmount: 'Transfer amount', taGross: 'gross (brutto) – or “do zapłaty” from the invoice', taNet: 'net (netto)',
         separator: 'Copied amount', sepDot: 'with a dot – 1518.44', sepComma: 'with a comma – 1518,44',
+        fileFormat: 'Transfer file', ffXlsx: 'Excel (XLSX) – to review / for the accountant',
         transferHint: 'The page shows <b>Do przelewu</b> under the costs: recipient, account, amount and title, each with a ' +
           '<b>copy</b> button. Clicking an amount in the tables copies it the same way. KSeF allows 64 invoice downloads per hour – ' +
-          'at most 12 per check, the rest next time.',
-        secPage: 'Invoice page', showPage: 'Show a web page with the month: revenue and cost tables with KSeF numbers and totals',
+          'at most 12 per check, the rest next time. <b>Transfer file</b>: the format preselected on the page (it can be changed ' +
+          'there); the account you pay from is kept in the vault. The file is a draft – whoever approves the transfers checks them. ' +
+          'Formats are based only on publicly available descriptions; bank names only identify the format and belong to their owners.',
+        secPage: 'Invoice page (and the vault)',
         pageTitle: 'Page title', pageTitlePh: 'e.g. Clinic – invoices (empty = company name)', pagePath: 'Page path',
         pathHint: 'Address:', afterDeploy: '(works after deploy)', pagePassword: 'Page password',
         pwHint: 'Login form, then the browser stays logged in for 30 days. Stored as Node-RED credentials.',
@@ -107,7 +105,7 @@
           'generate a new token to revoke it. Set a password, a token, or both.',
         secVar: 'Context variable', variable: 'Variable', variablePh: 'optional, e.g. ksef_clinic',
         varHint: 'Optional. Keeps the last <code>msg.payload</code> – choose <b>global</b> to read it from any flow.',
-        sLogin: 'Log in: <b>{m}</b>, NIP <code>{n}</code>, {e}.', sNoNip: '<b>Set a valid company NIP.</b>',
+        sNoNip: '<b>Set a valid company NIP.</b>',
         sMonths: 'Checks <b>{m}</b>, month by {b}, amounts {a}.', sThis: 'this month', sThisPrev: 'this and the previous month',
         sRevenue: '<b>New sales invoice</b> → <code>payload.tekstPrzychody</code>:',
         sNoRevenue: 'New sales invoices: <b>no info</b> (still listed in <code>payload.nowePrzychody</code>).',
@@ -115,9 +113,9 @@
         sNoCost: 'New purchase invoices: <b>no info</b> (still listed in <code>payload.noweKoszty</code>).',
         sBoth: 'Both together: <code>payload.tekst</code>.', sBezPl: 'Polish letters are replaced (ą → a …).',
         sPage: 'Invoice page:', sPwToken: 'password, or the link with the token', sPw: 'password',
-        sToken: 'only the link with the token', sOff: '<b>off until a password or token is set</b>',
+        sToken: 'only the link with the token', sOff: '<b>off until a password or token is set – no vault, no KSeF</b>',
         sVar: 'Last result is also stored in {v}.', sNoVar: 'Last result is not stored in a context variable.',
-        sTransfer: 'Transfers: account and due date from the invoice, amount {a}, copied as <code>{s}</code>.',
+        sTransfer: 'Transfers: account and due date from the invoice, amount {a}, copied as <code>{s}</code>; transfer file: <b>{f}</b>.',
         sNoTransfer: 'Transfers: <b>off</b> (no account numbers).',
         partOf: 'part of',
       },
@@ -125,20 +123,14 @@
         name: 'Nazwa', namePh: 'np. KSeF – przychodnia', lang: 'Etykiety', langAuto: 'język systemu ({l})',
         secAccount: 'Konto KSeF', env: 'Środowisko', envProd: 'Produkcyjne (prawdziwe faktury)',
         envDemo: 'Demo (przedprodukcyjne)', envTest: 'Testowe', nip: 'NIP firmy', nipPh: '10 cyfr, np. 1111111111',
-        method: 'Logowanie', methodToken: 'token KSeF', methodCert: 'certyfikat KSeF (.crt + .key)',
-        token: 'Token KSeF', tokenHint: 'Wygeneruj go w <i>Aplikacji Podatnika KSeF</i> → <i>Tokeny</i>; do odczytu faktur wystarczy ' +
-          'uprawnienie <b>przeglądanie faktur</b> (<code>InvoiceRead</code>).',
-        cert: 'Certyfikat', key: 'Klucz prywatny', keyPw: 'Hasło klucza', choose: 'Wybierz plik…',
-        loaded: 'wgrany', notLoaded: 'nie wgrano', readErr: 'nie można odczytać pliku',
         identify: 'Identyfikacja', idSubject: 'dane z certyfikatu (NIP / PESEL)', idFingerprint: 'odcisk certyfikatu (SHA-256)',
-        certHint: 'Certyfikat KSeF typu <b>Uwierzytelnianie</b> z <i>Aplikacji Podatnika KSeF</i>: plik <code>.crt</code>, ' +
-          'plik <code>.key</code> i hasło nadane przy generowaniu klucza. Pliki są zapisywane jako dane uwierzytelniające Node-RED.',
-        credHint: 'Zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.',
-        vault: 'Token / certyfikat w sejfie (zalecane)',
-        vaultHint: 'Token (albo certyfikat) wpisujesz na <b>stronie WWW</b>, nie tutaj: jest szyfrowany hasłem do sejfu, ' +
-          'którego nie zapisujemy nigdzie. Po każdym restarcie Node-RED strona prosi o to hasło – do tego czasu węzeł nie ' +
-          'łączy się z KSeF. Zalecane: token KSeF tylko z uprawnieniem <b>przeglądanie faktur</b>. Wymaga <b>strony WWW</b> ' +
-          'z hasłem. Przy zapisie pola tokena i certyfikatu tutaj są czyszczone.',
+        idHint: 'Tylko gdy w sejfie jest certyfikat KSeF.',
+        secVault: 'Sejf – token / certyfikat KSeF',
+        vaultHint: 'Tokena (ani certyfikatu) KSeF nie wpisuje się tutaj – tylko na <b>stronie WWW</b> (sekcja <i>Strona z fakturami</i> ' +
+          'niżej musi mieć hasło albo token): trafia do sejfu szyfrowanego hasłem, którego nie zapisujemy nigdzie. W sejfie jest ' +
+          'też klucz, którym szyfrujemy faktury zapisane na dysku. Po każdym restarcie Node-RED strona prosi o to hasło – do tego ' +
+          'czasu węzeł nie łączy się z KSeF. Zalecane: token KSeF tylko z uprawnieniem <b>przeglądanie faktur</b>. Token / ' +
+          'certyfikat ze starszej wersji (w ustawieniach węzła) przenosimy do sejfu jednorazowo (strona to proponuje) i usuwamy z Node-RED.',
         reminder: 'Sejf zamknięty', remOnce: 'tekst SMS raz po restarcie', remAlways: 'tekst SMS przy każdym sprawdzeniu, aż do podania hasła',
         reminderHint: 'Przy zamkniętym sejfie węzeł nie pyta KSeF; w <code>msg.payload.tekstSejf</code> jest tekst do wysłania.',
         sVault: 'Logowanie: <b>token / certyfikat z sejfu</b> (hasło na stronie WWW po każdym restarcie), NIP <code>{n}</code>, {e}.',
@@ -156,10 +148,13 @@
         transfers: 'Czytaj z faktur zakupu konto, termin płatności i split payment (XML każdej faktury pobierany raz)',
         transferAmount: 'Kwota przelewu', taGross: 'brutto – albo „do zapłaty” z faktury', taNet: 'netto',
         separator: 'Kopiowana kwota', sepDot: 'z kropką – 1518.44', sepComma: 'z przecinkiem – 1518,44',
+        fileFormat: 'Plik przelewów', ffXlsx: 'Excel (XLSX) – do wglądu, dla księgowej',
         transferHint: 'Na stronie pod kosztami: <b>Do przelewu</b> – odbiorca, konto, kwota i tytuł, każde z przyciskiem ' +
           '<b>kopiuj</b>. Kliknięcie kwoty w tabelach kopiuje ją tak samo. KSeF pozwala pobrać 64 faktury na godzinę – ' +
-          'najwyżej 12 przy jednym sprawdzeniu, reszta następnym razem.',
-        secPage: 'Strona z fakturami', showPage: 'Pokazuj stronę z miesiącem: tabele przychodów i kosztów z numerami KSeF i sumami',
+          'najwyżej 12 przy jednym sprawdzeniu, reszta następnym razem. <b>Plik przelewów</b>: format wybrany na stronie ' +
+          'domyślnie (można go tam zmienić); rachunek, z którego płacisz, jest w sejfie. Plik to projekt – sprawdza go ten, kto zatwierdza przelewy. ' +
+          'Formaty opracowane tylko na podstawie publicznie dostępnych opisów; nazwy banków służą wyłącznie identyfikacji formatu i należą do ich właścicieli.',
+        secPage: 'Strona z fakturami (i sejf)',
         pageTitle: 'Tytuł strony', pageTitlePh: 'np. Przychodnia – faktury (puste = nazwa firmy)', pagePath: 'Ścieżka strony',
         pathHint: 'Adres:', afterDeploy: '(działa po wdrożeniu)', pagePassword: 'Hasło strony',
         pwHint: 'Formularz logowania, potem przeglądarka pamięta logowanie przez 30 dni. Zapisywane jako dane uwierzytelniające Node-RED.',
@@ -169,7 +164,7 @@
           'wygeneruj nowy token, żeby go unieważnić. Ustaw hasło, token albo oba.',
         secVar: 'Zmienna kontekstu', variable: 'Zmienna', variablePh: 'opcjonalnie, np. ksef_przychodnia',
         varHint: 'Opcjonalnie. Przechowuje ostatni <code>msg.payload</code> – wybierz <b>global</b>, żeby czytać go z każdego flow.',
-        sLogin: 'Logowanie: <b>{m}</b>, NIP <code>{n}</code>, {e}.', sNoNip: '<b>Wpisz poprawny NIP firmy.</b>',
+        sNoNip: '<b>Wpisz poprawny NIP firmy.</b>',
         sMonths: 'Sprawdza <b>{m}</b>, miesiąc wg {b}, kwoty {a}.', sThis: 'bieżący miesiąc', sThisPrev: 'bieżący i poprzedni miesiąc',
         sRevenue: '<b>Nowa faktura sprzedaży</b> → <code>payload.tekstPrzychody</code>:',
         sNoRevenue: 'Nowe faktury sprzedaży: <b>bez informacji</b> (nadal są w <code>payload.nowePrzychody</code>).',
@@ -177,9 +172,9 @@
         sNoCost: 'Nowe faktury zakupu: <b>bez informacji</b> (nadal są w <code>payload.noweKoszty</code>).',
         sBoth: 'Oba razem: <code>payload.tekst</code>.', sBezPl: 'Polskie znaki są zamieniane (ą → a …).',
         sPage: 'Strona z fakturami:', sPwToken: 'hasło albo link z tokenem', sPw: 'hasło',
-        sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu</b>',
+        sToken: 'tylko link z tokenem', sOff: '<b>wyłączona, dopóki nie ustawisz hasła lub tokenu – bez niej nie ma sejfu ani KSeF</b>',
         sVar: 'Ostatni wynik trafia też do {v}.', sNoVar: 'Ostatni wynik nie jest zapisywany w zmiennej kontekstu.',
-        sTransfer: 'Przelewy: konto i termin z faktury, kwota {a}, kopiowana jako <code>{s}</code>.',
+        sTransfer: 'Przelewy: konto i termin z faktury, kwota {a}, kopiowana jako <code>{s}</code>; plik przelewów: <b>{f}</b>.',
         sNoTransfer: 'Przelewy: <b>wyłączone</b> (bez numerów kont).',
         partOf: 'część',
       },
@@ -220,26 +215,6 @@
       return T;
     };
 
-    /** Plik certyfikatu / klucza → tekst PEM (albo base64 dla binarnego DER). */
-    const readKeyFile = function (file, cb) {
-      const reader = new FileReader();
-      reader.onload = function () {
-        const bytes = new Uint8Array(reader.result);
-        let text = '';
-        try {
-          text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-        } catch (e) { /* binarny */ }
-        if (text.indexOf('-----BEGIN') >= 0) return cb(null, text.trim());
-        let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        cb(null, btoa(bin));
-      };
-      reader.onerror = function () {
-        cb(reader.error || new Error('read error'));
-      };
-      reader.readAsArrayBuffer(file);
-    };
-
     RED.nodes.registerType('afya-ksef', {
       category: 'AFYA',
       color: '#A6DCCF',
@@ -259,12 +234,9 @@
             return nipOk(v);
           },
         },
-        metoda: { value: 'token' },
-        sejf: { value: false },
+        metoda: { value: 'token' }, // tylko ze starszych wersji – który z danych w ustawieniach przenieść do sejfu
         przypomnienieSejfu: { value: 'raz' },
         identyfikator: { value: 'certificateSubject' },
-        nazwaCert: { value: '' },
-        nazwaKlucza: { value: '' },
         kwoty: { value: 'netto' },
         typDaty: { value: 'Issue' },
         poprzedni: { value: true },
@@ -276,10 +248,10 @@
         bezPl: { value: false },
         przelewy: { value: true },
         kwotaPrzelewu: { value: 'brutto' },
+        formatPrzelewow: { value: 'nest-xml' },
         separator: { value: '.' },
         variableName: { value: '', required: false },
         scope: { value: 'global' },
-        strona: { value: false },
         tytulStrony: { value: '' },
         sciezka: {
           value: 'afya/ksef',
@@ -289,10 +261,7 @@
         },
       },
       credentials: {
-        token: { type: 'password' },
-        cert: { type: 'text' },
-        klucz: { type: 'password' },
-        hasloKlucza: { type: 'password' },
+        // token / certyfikat KSeF – tylko w sejfie (strona WWW), nigdy tutaj
         hasloStrony: { type: 'password' },
         tokenStrony: { type: 'text' },
       },
@@ -302,12 +271,6 @@
       labelStyle: function () {
         return this.name ? 'node_label_italic' : '';
       },
-      oneditsave: function () {
-        if ($('#node-input-sejf').is(':checked')) {
-          // token i certyfikat są tylko w sejfie – nie zostawiamy ich w flows_cred.json
-          $('#node-input-token, #node-input-cert, #node-input-klucz, #node-input-hasloKlucza, #node-input-nazwaCert, #node-input-nazwaKlucza').val('');
-        }
-      },
       oneditprepare: function () {
         if (!this.scope) $('#node-input-scope').val('global');
         if (['auto', 'en', 'pl'].indexOf(this.lang) < 0) $('#node-input-lang').val('auto');
@@ -315,62 +278,6 @@
         let T = afyaApplyLang(form, TEXTS, $('#node-input-lang').val());
         const variable = $('#node-input-variableName');
         variable.typedInput({ types: ['global', 'flow'], typeField: '#node-input-scope' });
-
-        // --- logowanie: sejf (dane wpisywane na stronie WWW) albo token / certyfikat w ustawieniach węzła
-        const loginRows = function () {
-          const vault = $('#node-input-sejf').is(':checked');
-          const cert = $('#node-input-metoda').val() === 'cert';
-          $('.afya-ksef-vault').toggle(vault);
-          $('.afya-ksef-plain').toggle(!vault);
-          $('.afya-ksef-token').toggle(!vault && !cert);
-          $('.afya-ksef-cert').toggle(!vault && cert);
-          // identyfikacja certyfikatem przydaje się też w sejfie (certyfikat z sejfu)
-          if (vault) $('#node-input-identyfikator').closest('.form-row').show();
-        };
-        $('#node-input-metoda').on('change', loginRows);
-        $('#node-input-sejf').on('change', function () {
-          if ($(this).is(':checked') && !$('#node-input-strona').is(':checked')) $('#node-input-strona').prop('checked', true).trigger('change');
-          loginRows();
-        });
-        loginRows();
-
-        // --- pliki .crt / .key: wczytane w przeglądarce, zapisane jako credentials
-        const creds = this.credentials || {};
-        const fileState = { cert: !!creds.cert, klucz: !!creds.has_klucz };
-        const showFile = function (which) {
-          const name = $('#node-input-' + (which === 'cert' ? 'nazwaCert' : 'nazwaKlucza')).val();
-          const info = $('#afya-ksef-' + which + '-info');
-          info.removeClass('ok err');
-          if (fileState[which] === 'err') {
-            info.addClass('err').text(T('readErr'));
-          } else if (fileState[which]) {
-            info.addClass('ok').html('<i class="fa fa-check"></i> ' + esc(name || '') + ' ' + esc(T('loaded')));
-          } else {
-            info.text(T('notLoaded'));
-          }
-        };
-        ['cert', 'klucz'].forEach(function (which) {
-          $('#afya-ksef-' + which + '-btn').on('click', function (e) {
-            e.preventDefault();
-            $('#afya-ksef-' + which + '-file').val('').trigger('click');
-          });
-          $('#afya-ksef-' + which + '-file').on('change', function () {
-            const file = this.files && this.files[0];
-            if (!file) return;
-            readKeyFile(file, function (err, content) {
-              if (err || !content) {
-                fileState[which] = 'err';
-              } else {
-                $('#node-input-' + which).val(content);
-                $('#node-input-' + (which === 'cert' ? 'nazwaCert' : 'nazwaKlucza')).val(file.name);
-                fileState[which] = true;
-              }
-              showFile(which);
-              summary();
-            });
-          });
-          showFile(which);
-        });
 
         // --- strona: adres liczony z httpNodeRoot, np. http://node-red:1880/afya/ksef
         const pageUrl = function () {
@@ -383,14 +290,11 @@
           return token ? pageUrl() + '?token=' + encodeURIComponent(token) : '';
         };
         const refreshPage = function () {
-          const on = $('#node-input-strona').is(':checked');
-          $('.afya-ksef-page').toggle(on);
           $('#afya-ksef-url').text(pageUrl()).attr('href', pageUrl());
           const link = tokenLink();
           $('#afya-ksef-token-link').text(link).attr('href', link);
-          $('.afya-ksef-token-row').toggle(on && !!link);
+          $('.afya-ksef-token-row').toggle(!!link);
         };
-        $('#node-input-strona').on('change', refreshPage);
         $('#node-input-sciezka, #node-input-tokenStrony').on('change keyup', refreshPage);
         $('#afya-ksef-token-gen').on('click', function (e) {
           e.preventDefault();
@@ -421,6 +325,9 @@
         if (this.przelewy === undefined) $('#node-input-przelewy').prop('checked', true);
         if (!this.kwotaPrzelewu) $('#node-input-kwotaPrzelewu').val('brutto');
         if (!this.separator) $('#node-input-separator').val('.');
+        // starsze nazwy: xml / csv → Nest Bank
+        const ff = { xml: 'nest-xml', csv: 'nest-csv' }[this.formatPrzelewow] || this.formatPrzelewow || 'nest-xml';
+        $('#node-input-formatPrzelewow').val(ff);
         $('#node-input-przelewy')
           .on('change', function () {
             $('.afya-ksef-transfer').toggle(this.checked);
@@ -429,13 +336,8 @@
 
         const summary = function () {
           const nip = String($('#node-input-nip').val() || '').replace(/[\s-]/g, '');
-          const cert = $('#node-input-metoda').val() === 'cert';
           const env = $('#node-input-srodowisko option:selected').text();
-          let text = !nipOk(nip)
-            ? T('sNoNip')
-            : $('#node-input-sejf').is(':checked')
-              ? T('sVault', { n: esc(nip), e: esc(env) })
-              : T('sLogin', { m: esc(cert ? T('methodCert') : T('methodToken')), n: esc(nip), e: esc(env) });
+          let text = !nipOk(nip) ? T('sNoNip') : T('sVault', { n: esc(nip), e: esc(env) });
           text += '<br>' + T('sMonths', {
             m: $('#node-input-poprzedni').is(':checked') ? T('sThisPrev') : T('sThis'),
             b: esc($('#node-input-typDaty option:selected').text()),
@@ -458,14 +360,13 @@
             ? T('sTransfer', {
               a: esc($('#node-input-kwotaPrzelewu').val() === 'netto' ? 'netto' : 'brutto'),
               s: $('#node-input-separator').val() === ',' ? '1518,44' : '1518.44',
+              f: esc($('#node-input-formatPrzelewow option:selected').text() || ''),
             })
             : T('sNoTransfer'));
-          if ($('#node-input-strona').is(':checked')) {
-            const pw = !!$('#node-input-hasloStrony').val();
-            const tk = !!String($('#node-input-tokenStrony').val() || '').trim();
-            text += '<br>' + T('sPage') + ' <code>' + esc(pageUrl()) + '</code> – ' +
-              (pw && tk ? T('sPwToken') : pw ? T('sPw') : tk ? T('sToken') : T('sOff')) + '.';
-          }
+          const pw = !!$('#node-input-hasloStrony').val();
+          const tk = !!String($('#node-input-tokenStrony').val() || '').trim();
+          text += '<br>' + T('sPage') + ' <code>' + esc(pageUrl()) + '</code> – ' +
+            (pw && tk ? T('sPwToken') : pw ? T('sPw') : tk ? T('sToken') : T('sOff')) + '.';
           const key = plainKey(variable.typedInput('value'));
           text += '<br>' + (key
             ? T('sVar', { v: '<code>' + variable.typedInput('type') + '.' + esc(key) + '</code>' })
@@ -473,16 +374,14 @@
           $('#afya-ksef-summary').html(text);
         };
         $('#node-input-nip, #node-input-szablonPrzychody, #node-input-szablonKoszty').on('change keyup', summary);
-        $('#node-input-srodowisko, #node-input-metoda, #node-input-kwoty, #node-input-typDaty, #node-input-sejf').on('change', summary);
-        $('#node-input-przelewy, #node-input-kwotaPrzelewu, #node-input-separator').on('change', summary);
-        $('#node-input-poprzedni, #node-input-przychody, #node-input-koszty, #node-input-zSuma, #node-input-bezPl, #node-input-strona')
+        $('#node-input-srodowisko, #node-input-kwoty, #node-input-typDaty').on('change', summary);
+        $('#node-input-przelewy, #node-input-kwotaPrzelewu, #node-input-separator, #node-input-formatPrzelewow').on('change', summary);
+        $('#node-input-poprzedni, #node-input-przychody, #node-input-koszty, #node-input-zSuma, #node-input-bezPl')
           .on('change', summary);
         $('#node-input-sciezka, #node-input-tokenStrony, #node-input-hasloStrony').on('change keyup', summary);
         variable.on('change', summary);
         $('#node-input-lang').on('change', function () {
           T = afyaApplyLang(form, TEXTS, $(this).val());
-          showFile('cert');
-          showFile('klucz');
           refreshPage();
           summary();
         });
@@ -520,62 +419,25 @@
       <label for="node-input-nip"><i class="fa fa-building"></i> <span data-t="nip">Company NIP</span></label>
       <input type="text" id="node-input-nip" data-t-ph="nipPh" placeholder="10 digits, e.g. 1111111111" autocomplete="off" style="width: 65%;">
     </div>
-    <div class="afya-check">
-      <input type="checkbox" id="node-input-sejf">
-      <label for="node-input-sejf"><i class="fa fa-lock"></i> <span data-t="vault">Keep the token / certificate in a vault (recommended)</span></label>
-    </div>
-    <div class="afya-hint afya-ksef-vault" data-t="vaultHint"></div>
-    <div class="form-row afya-ksef-vault">
+
+    <div class="afya-section"><i class="fa fa-lock"></i> <span data-t="secVault">Vault – KSeF token / certificate</span></div>
+    <div class="afya-hint" data-t="vaultHint"></div>
+    <div class="form-row">
       <label for="node-input-przypomnienieSejfu"><i class="fa fa-bell"></i> <span data-t="reminder">Vault locked</span></label>
       <select id="node-input-przypomnienieSejfu" style="width: 65%;">
         <option value="raz" data-t="remOnce">SMS text once after a restart</option>
         <option value="zawsze" data-t="remAlways">SMS text at every check until unlocked</option>
       </select>
     </div>
-    <div class="afya-hint afya-ksef-vault" data-t="reminderHint"></div>
-    <div class="form-row afya-ksef-plain">
-      <label for="node-input-metoda"><i class="fa fa-sign-in"></i> <span data-t="method">Log in with</span></label>
-      <select id="node-input-metoda" style="width: 65%;">
-        <option value="token" data-t="methodToken">KSeF token</option>
-        <option value="cert" data-t="methodCert">KSeF certificate (.crt + .key)</option>
-      </select>
-    </div>
-
-    <div class="form-row afya-ksef-token">
-      <label for="node-input-token"><i class="fa fa-key"></i> <span data-t="token">KSeF token</span></label>
-      <input type="password" id="node-input-token" autocomplete="new-password" style="width: 65%;">
-    </div>
-    <div class="afya-hint afya-ksef-token" data-t="tokenHint">Generate it in <i>Aplikacja Podatnika KSeF</i> → <i>Tokeny</i>.</div>
-
-    <div class="form-row afya-ksef-cert">
-      <label><i class="fa fa-certificate"></i> <span data-t="cert">Certificate</span></label>
-      <button type="button" id="afya-ksef-cert-btn" class="red-ui-button"><i class="fa fa-upload"></i> <span data-t="choose">Choose file…</span></button>
-      <span id="afya-ksef-cert-info" class="afya-file-info"></span>
-      <input type="file" id="afya-ksef-cert-file" accept=".crt,.cer,.pem,.der" style="display: none;">
-      <input type="hidden" id="node-input-cert">
-      <input type="hidden" id="node-input-nazwaCert">
-    </div>
-    <div class="form-row afya-ksef-cert">
-      <label><i class="fa fa-lock"></i> <span data-t="key">Private key</span></label>
-      <button type="button" id="afya-ksef-klucz-btn" class="red-ui-button"><i class="fa fa-upload"></i> <span data-t="choose">Choose file…</span></button>
-      <span id="afya-ksef-klucz-info" class="afya-file-info"></span>
-      <input type="file" id="afya-ksef-klucz-file" accept=".key,.pem,.der,.p8" style="display: none;">
-      <input type="hidden" id="node-input-klucz">
-      <input type="hidden" id="node-input-nazwaKlucza">
-    </div>
-    <div class="form-row afya-ksef-cert">
-      <label for="node-input-hasloKlucza"><i class="fa fa-unlock-alt"></i> <span data-t="keyPw">Key password</span></label>
-      <input type="password" id="node-input-hasloKlucza" autocomplete="new-password" style="width: 65%;">
-    </div>
-    <div class="form-row afya-ksef-cert">
+    <div class="afya-hint" data-t="reminderHint"></div>
+    <div class="form-row">
       <label for="node-input-identyfikator"><i class="fa fa-id-card-o"></i> <span data-t="identify">Identify by</span></label>
       <select id="node-input-identyfikator" style="width: 65%;">
         <option value="certificateSubject" data-t="idSubject">certificate subject (NIP / PESEL)</option>
         <option value="certificateFingerprint" data-t="idFingerprint">certificate fingerprint (SHA-256)</option>
       </select>
     </div>
-    <div class="afya-hint afya-ksef-cert" data-t="certHint">KSeF certificate of type Uwierzytelnianie: the .crt file, the .key file and its password.</div>
-    <div class="afya-hint afya-ksef-plain" data-t="credHint">Stored as Node-RED credentials – never exported with the flow.</div>
+    <div class="afya-hint" data-t="idHint">Only when the vault holds a KSeF certificate.</div>
 
     <div class="afya-section"><i class="fa fa-list-alt"></i> <span data-t="secInvoices">Invoices</span></div>
     <div class="form-row">
@@ -657,34 +519,42 @@
         <option value="," data-t="sepComma">with a comma – 1518,44</option>
       </select>
     </div>
+    <div class="form-row afya-ksef-transfer">
+      <label for="node-input-formatPrzelewow"><i class="fa fa-file-code-o"></i> <span data-t="fileFormat">Transfer file</span></label>
+      <select id="node-input-formatPrzelewow" style="width: 65%;">
+        <option value="nest-xml">Nest Bank – XML (UTF-8)</option>
+        <option value="nest-csv">Nest Bank – CSV (UTF-8)</option>
+        <option value="mbank">mBank – Elixir-0 (UTF-8, max 50)</option>
+        <option value="ing">ING – Elixir-0 / PLI (Windows-1250)</option>
+        <option value="velo-xml">VeloBank – XML (ISO-8859-2)</option>
+        <option value="pko-pain001">PKO BP – ISO 20022 pain.001.001.09 (XML)</option>
+        <option value="xlsx" data-t="ffXlsx">Excel (XLSX) – to review / for the accountant</option>
+      </select>
+    </div>
     <div class="afya-hint afya-ksef-transfer" data-t="transferHint">The page shows Do przelewu under the costs.</div>
 
     <div class="afya-section"><i class="fa fa-table"></i> <span data-t="secPage">Invoice page</span></div>
-    <div class="afya-check">
-      <input type="checkbox" id="node-input-strona">
-      <label for="node-input-strona" data-t="showPage">Show a web page with the month</label>
-    </div>
-    <div class="form-row afya-ksef-page">
+    <div class="form-row">
       <label for="node-input-tytulStrony"><i class="fa fa-header"></i> <span data-t="pageTitle">Page title</span></label>
       <input type="text" id="node-input-tytulStrony" data-t-ph="pageTitlePh" placeholder="e.g. Clinic – invoices (empty = company name)" style="width: 65%;">
     </div>
-    <div class="form-row afya-ksef-page">
+    <div class="form-row">
       <label for="node-input-sciezka"><i class="fa fa-link"></i> <span data-t="pagePath">Page path</span></label>
       <input type="text" id="node-input-sciezka" placeholder="afya/ksef" style="width: 65%;">
     </div>
-    <div class="afya-hint afya-ksef-page"><span data-t="pathHint">Address:</span>
+    <div class="afya-hint"><span data-t="pathHint">Address:</span>
       <a id="afya-ksef-url" target="_blank" rel="noopener"></a> <span data-t="afterDeploy">(works after deploy)</span></div>
-    <div class="form-row afya-ksef-page">
+    <div class="form-row">
       <label for="node-input-hasloStrony"><i class="fa fa-key"></i> <span data-t="pagePassword">Page password</span></label>
       <input type="password" id="node-input-hasloStrony" autocomplete="new-password" style="width: 65%;">
     </div>
-    <div class="afya-hint afya-ksef-page" data-t="pwHint">Login form, then the browser stays logged in for 30 days.</div>
-    <div class="form-row afya-ksef-page">
+    <div class="afya-hint" data-t="pwHint">Login form, then the browser stays logged in for 30 days.</div>
+    <div class="form-row">
       <label for="node-input-tokenStrony"><i class="fa fa-ticket"></i> <span data-t="pageToken">Access token</span></label>
       <input type="text" id="node-input-tokenStrony" data-t-ph="pageTokenPh" placeholder="optional – link without logging in" autocomplete="off" style="width: calc(65% - 92px);">
       <button type="button" id="afya-ksef-token-gen" class="red-ui-button" style="margin-left: 4px;"><i class="fa fa-random"></i> <span data-t="generate">Generate</span></button>
     </div>
-    <div class="afya-hint afya-ksef-page" data-t="pageTokenHint">The link below opens the page without logging in.</div>
+    <div class="afya-hint" data-t="pageTokenHint">The link below opens the page without logging in.</div>
     <div class="afya-hint afya-ksef-token-row"><a id="afya-ksef-token-link" target="_blank" rel="noopener" style="word-break: break-all;"></a>
       <button type="button" id="afya-ksef-token-copy" class="red-ui-button red-ui-button-small" style="margin-left: 6px;"><i class="fa fa-copy"></i> <span data-t="copy">Copy</span></button></div>
 
@@ -762,11 +632,13 @@
     <code>openssl pkcs12 -in cert.p12 -clcerts -nokeys -out cert.crt</code> and
     <code>openssl pkcs12 -in cert.p12 -nocerts -out cert.key</code>.</p>
 
-  <h3>Vault (recommended)</h3>
-  <p>Tick <i>Keep the token / certificate in a vault</i> and <i>Show a web page</i> with a password, deploy, open the page
-    and <b>create the vault</b> there: paste the KSeF token (recommended: a token with only <i>przeglądanie faktur</i>) or
-    upload <code>.crt</code> + <code>.key</code>, and choose a vault password. The secret is encrypted (scrypt +
-    AES-256-GCM) in <code>~/.node-red/afya-ksef/&lt;id&gt;-sejf.json</code>; the password is stored nowhere. After every
+  <h3>Vault (the only way)</h3>
+  <p>Set the company NIP and a page password (or access token), deploy, open the page and <b>create the vault</b> there:
+    paste the KSeF token (recommended: a token with only <i>przeglądanie faktur</i>) or upload <code>.crt</code> +
+    <code>.key</code>, optionally the bank account you pay from (transfer files), and choose a vault password. The secret
+    is encrypted (scrypt + AES-256-GCM) in <code>~/.node-red/afya-ksef/&lt;id&gt;-sejf.json</code>; the password is stored
+    nowhere. The journal, ticks and invoice XML are encrypted with a data key kept in the vault. A token / certificate
+    from an older version in the node settings is moved into the vault once (the page offers it). After every
     Node-RED restart the vault is locked – the node does not ask KSeF and gives an SMS text in
     <code>payload.tekstSejf</code> (once, or at every check) – until someone enters the vault password on the page.
     On <b>🔓 Sejf</b> you can also get a <b>KSeF certificate with a key generated in the vault</b> (the key never leaves
@@ -775,7 +647,7 @@
     are folded sections – open the one you need. Secure the Node-RED editor (<code>adminAuth</code>) as well.</p>
 
   <h3>Invoice page</h3>
-  <p>With <i>Show a web page</i> the node serves <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code>
+  <p>The node always serves <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code>
     (under <code>httpNodeRoot</code>): totals of revenue, costs and the result, and two tables like a journal –
     date, invoice number, counterparty with NIP, the <b>KSeF number</b> and amounts (net, gross or both) with a
     total row. Each row also has the <b>due date</b> (sort by issue date or due date), a round <b>paid</b> tick (paid ones fold away)
@@ -788,6 +660,14 @@
     click on an amount in the tables copies it as <code>1518.44</code> (or <code>1518,44</code>). Copying works over
     plain http in the local network too. Arrows switch between the stored months (up to 13). Access: page password
     and/or access token (<code>?token=…</code>); without both the page stays off.</p>
+  <p><b>Transfer file</b> – tick <i>do pliku przelewów</i> in the transfer cards (or <i>Twórz plik przelewów</i> at a
+    section heading), then <i>Wygeneruj plik przelewów</i>: the browser's date picker with the <b>recommended date –
+    the first due date</b> of the selected invoices (it can be changed; all transfers get that date) and the format
+    (Nest Bank XML / CSV, mBank or ING Elixir-0, VeloBank XML, PKO BP pain.001 – based only on publicly available
+    format descriptions; bank names only identify the format and belong to their owners – or Excel XLSX). PLN with a Polish
+    account only; the account you pay from comes from the vault (last 6 digits shown), without it the button is
+    inactive. The invoices get a transfer plan for that day. <b>The file is a draft: whoever approves the transfers in
+    the bank must check each of them and is responsible for them</b> (LICENSE).</p>
 
   <h3>Details</h3>
   <p>Seen invoices and the journal are saved in <code>~/.node-red/afya-ksef/</code>, so a restart does not cause
@@ -804,9 +684,10 @@
     <code>payload.tekstKoszty</code>, oba w <code>payload.tekst</code> (puste, gdy nic nowego); w tekście numer
     faktury i numer KSeF. <code>msg.test = true</code> – test SMS. Pierwszy odczyt tylko zapamiętuje faktury.
     KSeF pozwala na 20 zapytań o faktury na godzinę – sprawdzaj co godzinę.</p>
-  <p><b>Sejf (zalecane)</b> – zaznacz <i>Token / certyfikat w sejfie</i> i stronę WWW z hasłem, wdróż, otwórz stronę i tam
+  <p><b>Sejf (jedyna droga)</b> – ustaw NIP i hasło strony WWW, wdróż, otwórz stronę i tam
     <b>utwórz sejf</b>: wklej token KSeF (zalecany: tylko z <i>przeglądaniem faktur</i>) albo wgraj <code>.crt</code> +
-    <code>.key</code> i ustaw hasło do sejfu. Hasła nie zapisujemy nigdzie. Po każdym restarcie Node-RED sejf jest
+    <code>.key</code>, opcjonalnie rachunek do przelewów, i ustaw hasło do sejfu. Hasła nie zapisujemy nigdzie; faktury na
+    dysku są szyfrowane kluczem z sejfu, a token ze starszej wersji (w ustawieniach węzła) przenosimy do sejfu jednorazowo. Po każdym restarcie Node-RED sejf jest
     zamknięty: węzeł nie pyta KSeF, w <code>payload.tekstSejf</code> daje tekst SMS (raz albo przy każdym sprawdzeniu),
     aż ktoś poda hasło na stronie. W <b>🔓 Sejf</b> możesz też dostać <b>certyfikat KSeF z kluczem wygenerowanym w
     sejfie</b> (klucz go nie opuszcza) – logując się certyfikatem z sejfu albo podpisując pobrany dokument Profilem
@@ -819,6 +700,14 @@
     zapłaconej – zielona ramka i ✓), <b>plan przelewu na dzień</b> (niebieska ramka; dzień po nim faktura jest zapłacona), konto pod sprzedawcą,
     linki <b>PDF</b> (czytelna faktura z uwagami i załącznikiem – zapisz jako PDF) i <b>XML</b> (cache 30 dni).
     Gdy w opisie faktury jest inna kwota niż na fakturze – ostrzeżenie ⚠. Dostęp po haśle albo z linku z tokenem.</p>
+  <p><b>Plik przelewów</b> – w kartach przelewów zaznacz <i>do pliku przelewów</i> (albo <i>Twórz plik przelewów</i> przy
+    nagłówku sekcji) i <i>Wygeneruj plik przelewów</i>: zwykły kalendarz przeglądarki z <b>rekomendowaną datą – terminem
+    pierwszej płatności</b>, która musi wyjść (można ją zmienić, wszystkie przelewy dostaną tę datę), i format: XML albo
+    Nest Bank XML / CSV, mBank albo ING Elixir-0, VeloBank XML, PKO BP pain.001 – wyłącznie na podstawie publicznie
+    dostępnych opisów; nazwy banków służą tylko do identyfikacji formatu i należą do ich właścicieli – albo Excel (XLSX). Tylko PLN i polskie konta;
+    rachunek, z którego płacisz, jest w sejfie (widać 6 ostatnich cyfr), bez niego przycisk jest nieaktywny. Faktury
+    dostają plan przelewu na ten dzień. <b>Plik to projekt: kto zatwierdza przelewy w banku, sprawdza każdy z nich i za
+    nie odpowiada</b> (LICENSE).</p>
 
   <p><small>Marcin Chuć · MIT · <a href="https://dobry.doctor/" target="_blank" rel="noopener">dobry.doctor</a> ·
     unofficial, not affiliated with the Ministry of Finance</small></p>

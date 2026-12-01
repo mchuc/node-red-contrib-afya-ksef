@@ -69,7 +69,7 @@ test('kwota do przelewu: brutto / netto / „do zapłaty”, kopia z kropką alb
   assert.equal(F.kwotaDoKopii(-0.05), '-0.05');
   const pola = F.polaSms({ ...k, platnosc: czytajPlatnosc(xmlFaktury(f, { termin: '2026-11-16' })) }, { trybPrzelewu: 'brutto' });
   assert.equal(pola.konto, '61 1090 1014 0000 0712 1981 2874');
-  assert.equal(pola.termin, '16.11.2026');
+  assert.equal(pola.termin, '2026-11-16');
   assert.equal(pola.przelew, '5 068,22 zł');
 });
 
@@ -100,7 +100,7 @@ test('podgląd faktury: strony, pozycje, VAT, płatność, uwagi z podświetlon�
   assert.match(html, /Rękawiczki nitrylowe &amp; maseczki/);
   assert.match(html, /Należność ogółem \(brutto\)<\/td><td class="n" colspan="3">5 068,22 zł/);
   assert.match(html, /Konto: <b class="ks">61 1090 1014 0000 0712 1981 2874<\/b>/);
-  assert.match(html, /Termin płatności: <b>16\.11\.2026<\/b>/);
+  assert.match(html, /Termin płatności: <b>2026-11-16<\/b>/);
   assert.match(html, /<dd>Do zapłaty <mark>4 000,00<\/mark> zł<\/dd>/);
   assert.match(html, /<h2>Załącznik<\/h2>[\s\S]*Harmonogram[\s\S]*<mark>1 068,22<\/mark>/);
   const skrot = require('crypto').createHash('sha256').update(Buffer.from(xml, 'utf8')).digest('base64url');

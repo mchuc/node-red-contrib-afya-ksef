@@ -1,4 +1,32 @@
-1.2.2 (2026-12-01):
+1.4.0 (2026-12-01):
+- Vault is the only way: the KSeF token / certificate is never kept in the node settings (editor fields removed), the
+  web page is always on – the vault is created and opened there; while the vault is locked ticking and planning on the
+  page are refused (423)
+- Invoices encrypted at rest: the vault holds a random data key; the journal, paid ticks / transfer plans and the
+  cached invoice XML are stored encrypted with it (HKDF-SHA256 → AES-256-GCM, file name as AAD): <id>-dziennik.enc,
+  <id>-zaplacone.enc, <id>-xml/*.xml.enc; a locked vault = unreadable invoices; changing the vault password keeps
+  the data key; deleting the vault deletes the encrypted files
+- Upgrade from older versions, once: the page offers "token z ustawień węzła" when creating the vault – the token /
+  certificate from the node settings goes into the vault and is removed from Node-RED (flows_cred.json at the next
+  deploy); plain <id>.json, <id>-zaplacone.json and cached XML are encrypted and deleted at the first vault opening
+- Transfer file: tick invoices in the transfer cards (or "Twórz plik przelewów" at the Koszty / Niezapłacone /
+  Do przelewu heading), "Wygeneruj plik przelewów" → the browser's date picker with the recommended date (first due
+  date of the selected invoices, never before today) and the format: Nest Bank XML / CSV (UTF-8), mBank Elixir-0
+  (UTF-8, max 50 / 10 KB), ING Elixir-0 / PLI (Windows-1250), VeloBank XML (ISO-8859-2), PKO BP ISO 20022
+  pain.001.001.09 (no split payment), Excel (XLSX, no dependencies); split payment as /VAT/…/IDC/…/INV/…/TXT/…
+  (Elixir-0 code 53); formats prepared only from publicly available descriptions, bank names only identify the format;
+  PLN with a Polish account (NRB checksum) only; the selected invoices get a transfer plan for that day
+- Bank account for transfers in the vault (asked when creating the vault, "Rachunek do przelewów" on the vault page):
+  pasted number cleaned of PL / spaces / dashes, 26 digits + checksum checked, only the last 6 digits are ever shown;
+  without it the transfer file button is inactive
+- Favourite transfer file format in the node settings – preselected in the page's drop-down list; the export shows
+  how many invoices and what PLN total go into the file
+- Page order: company, month and tiles (operating profit), status bar, open invoices from earlier months, tables,
+  transfer cards at the bottom; big "📋 Kopiuj tytuł + nr KSeF" button in the transfer card
+- Dates always as YYYY-MM-DD – on the page, in the PDF view and in SMS texts
+- Example flows: the KSeF node without vault / page switches (both are always on)
+
+1.3.1 (2026-12-01):
 - Vault (recommended): the KSeF token or certificate + key is entered on the web page, not in Node-RED, and encrypted
   with a vault password (scrypt + AES-256-GCM, file 0600) that is stored nowhere; after every Node-RED restart the
   vault is locked – the node does not ask KSeF and gives an SMS text in payload.tekstSejf (once or at every check)
@@ -15,6 +43,8 @@
 - Planned transfers: "Zaplanuj przelew na [date]" in an unpaid cost card – blue border, "🗓 przelew DD.MM" badge
   (orange "· po terminie" after the due date); the day after the date the invoice counts as paid
   ("✓ zapłacona · przelew DD.MM"); change / remove the plan in the card; payload koszty[].zaplanowana
+
+1.2.2 (2026-12-01):
 - Unpaid costs from earlier months carry over to the current month until ticked as paid – like unreceived revenue:
   at the top of the page ("Niezapłacone z poprzednich miesięcy"), among the transfer cards with a "z listopada 2026"
   badge (so they can be paid from the current month) and in the tiles as a separate "z poprzednich miesięcy" line

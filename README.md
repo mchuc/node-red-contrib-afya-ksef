@@ -4,9 +4,10 @@
 
 Node-RED node for **KSeF** (Krajowy System e-Faktur – the Polish National e-Invoice System, API 2.0):
 it reads this month's invoices – **sales = revenue** and **purchases = costs** – tells you **which invoices
-are new**, with their **KSeF numbers**, and gives a ready SMS text. An optional web page shows both journals with
-totals and a **“Do przelewu”** list with the bank accounts of your suppliers – every number has a **copy** button.
-Log in with a **KSeF token** or a **KSeF certificate** (`.crt` + `.key`). No dependencies.
+are new**, with their **KSeF numbers**, and gives a ready SMS text. Its web page shows both journals with
+totals and a **“Do przelewu”** list with the bank accounts of your suppliers – every number has a **copy** button –
+and makes a **transfer file** (XML / CSV / Excel) from the ticked invoices. Log in with a **KSeF token** or a
+**KSeF certificate** kept only in an **encrypted vault**; the invoices on disk are encrypted too. No dependencies.
 
 **[English](#english) · [Polski](#polski)** · part of [dobry.doctor](https://dobry.doctor/)
 
@@ -26,7 +27,7 @@ Example SMS (Polish, as it goes to Polish users):
 
 ```
 Przychód 1 234,50 zł netto – Firma Pacjenta S.A., FV FV/12/11/2026, KSeF 1111111111-20261103-0100000000AA-01
-Koszt 5 068,22 zł – Hurtownia Medyczna Sp. z o.o., termin 16.11.2026, FV HM/77/2026, KSeF 5555555555-20261102-0200000000CC-03
+Koszt 5 068,22 zł – Hurtownia Medyczna Sp. z o.o., termin 2026-11-16, FV HM/77/2026, KSeF 5555555555-20261102-0200000000CC-03
 ```
 
 **Flow library:** [`library/flow.json`](library/flow.json) – afya-week-calendar every 2 h (8–20) → KSeF → revenue and cost SMS → HTTP SMS gateway ([description](library/README.md)).
@@ -51,22 +52,34 @@ Restart Node-RED. The node **ksef invoices** appears in the **AFYA** palette gro
 | **KSeF token** | Generate it in *Aplikacja Podatnika KSeF* → *Tokeny*. Reading invoices needs only the permission *przeglądanie faktur* (`InvoiceRead`). The node encrypts `token|timestamp` with the Ministry's public key (RSA-OAEP SHA-256), as KSeF requires. |
 | **KSeF certificate** | A certificate of type *Uwierzytelnianie* from *Aplikacja Podatnika KSeF*: the `.crt` file, the `.key` file and the password you set for the key. Upload both files in the edit dialog. The node signs the KSeF login request (`AuthTokenRequest`, XAdES-BES, RSA or EC) itself. |
 
-Both are stored as Node-RED *credentials* and never exported with the flow. The access token is refreshed with
-the refresh token, so a full login happens only about once a week.
+Both go **only into the vault** on the node's web page (see below) – never into the Node-RED settings. The access
+token is refreshed with the refresh token, so a full login happens only about once a week.
 A `.p12` / `.pfx` file has to be split first:
 `openssl pkcs12 -in cert.p12 -clcerts -nokeys -out cert.crt` and `openssl pkcs12 -in cert.p12 -nocerts -out cert.key`.
 
-### Vault – recommended setup (all configured on the web page)
+### Vault – the only way (all configured on the web page)
 
-**Recommended: a KSeF token** with only the *przeglądanie faktur* permission (`InvoiceRead`), kept in the **vault**.
-Such a token cannot issue invoices, and tokens stay in KSeF after 2026 as well.
+The KSeF token or certificate lives **only in the vault** – there is no other option. **Recommended: a KSeF token**
+with only the *przeglądanie faktur* permission (`InvoiceRead`). Such a token cannot issue invoices, and tokens stay
+in KSeF after 2026 as well.
 
 1. In *Aplikacja Podatnika KSeF* → *Tokeny* generate a token with **only** *przeglądanie faktur*.
-2. In the node: tick **Keep the token / certificate in a vault**, enter the company NIP, tick **Show a web page** and
-   set a page password (or token). Deploy. Nothing secret is typed into Node-RED.
+2. In the node: enter the company NIP and a page password (or access token). Deploy. Nothing secret is typed into Node-RED.
 3. Open the page (e.g. `http://<node-red>:1880/afya/ksef`), log in, **Create the vault**: paste the token (or upload
-   `.crt` + `.key`), choose a vault password (10+ characters) twice – keep it in a password manager.
+   `.crt` + `.key`), optionally the **bank account you pay from** (for transfer files), choose a vault password
+   (10+ characters) twice – keep it in a password manager.
 4. Done – the node checks KSeF right away. The vault password is stored nowhere.
+
+**Invoices are encrypted too.** The vault holds a random data key; the journal, the *paid* ticks and transfer plans
+and the cached invoice XML are stored encrypted with it (AES-256-GCM, file name bound in) – `<id>-dziennik.enc`,
+`<id>-zaplacone.enc`, `<id>-xml/*.xml.enc`. While the vault is locked nobody – not even the page – can read them.
+Changing the vault password does not re-encrypt them (the data key stays); deleting the vault deletes them.
+
+**Upgrading from an older version** (token / certificate in the node settings, plain `<id>.json`): the node no longer
+uses those settings. The page offers **“token z ustawień węzła”** when creating the vault – it is moved into the vault
+**once** and removed from Node-RED (`flows_cred.json` is rewritten at the next deploy); the plain journal, ticks and
+XML files are encrypted and deleted at the first vault opening. The old token lay in plain text and may sit in
+backups – best generate a new one and use *Wymień token albo certyfikat*.
 
 **After every restart** of Node-RED or the machine the vault is locked: the node does not ask KSeF at all and puts a
 text in `msg.payload.tekstSejf` – **once** after the restart, or at every check until the password is entered
@@ -75,9 +88,10 @@ text in `msg.payload.tekstSejf` – **once** after the restart, or at every chec
 lock the vault (it is not a restart); deleting the node does.
 
 **🔓 Sejf** on the page: the status and *Lock now* are on top, everything else is folded – open only the section you
-need: **change the vault password**, **replace the token or certificate** (e.g. a new token after revoking the old one –
-same vault password), **KSeF certificate with a key generated in the vault**, **delete the vault**. Each one needs the
-vault password; after sending, the page opens the same section with the result.
+need: **bank account for transfers** (add / change – only the last 6 digits are ever shown), **change the vault
+password**, **replace the token or certificate** (e.g. a new token after revoking the old one – same vault password),
+**KSeF certificate with a key generated in the vault**, **delete the vault** (with the encrypted invoices). Each one
+needs the vault password; after sending, the page opens the same section with the result.
 
 How it works: the vault is `~/.node-red/afya-ksef/<node-id>-sejf.json` (mode 0600) with only ciphertext:
 key from the password by scrypt (N=2¹⁵, r=8, p=1, 16-byte salt), AES-256-GCM. In plain text there is only
@@ -108,7 +122,7 @@ choose otherwise.
 | Labels | Language of the edit dialog: *system language* (Polish for a Polish system, English otherwise), *English* or *Polski*. Only the descriptions change. |
 | Environment | *Production* (real invoices), *Demo* or *Test*. |
 | Company NIP | The company the invoices belong to (login context). Checked against the NIP checksum. |
-| Log in with | *KSeF token* or *KSeF certificate* (see above). *Identify by*: certificate subject (NIP/PESEL) or certificate fingerprint. |
+| Vault | Token / certificate only on the web page (see above). *Vault locked*: SMS text once after a restart or at every check. *Identify by* (certificate in the vault): certificate subject (NIP/PESEL) or fingerprint. |
 | Amounts | *net*, *gross* or *both* (net, VAT, gross) – in the tables, totals and `%kwota%`. |
 | Month by | *issue date* – an invoice belongs to the month it was issued in; *date received in KSeF* – the month the KSeF number was given (for costs, this is the legal date of receipt). |
 | Also check the previous month | On (default): invoices dated last month that arrive late are caught too. |
@@ -116,7 +130,7 @@ choose otherwise.
 | Without Polish letters | ą→a, ł→l and typographic dashes/quotes → ASCII, so one SMS holds 160 instead of 70 characters. |
 | Append the month totals | Adds `\| 11.2026: przychody …, koszty …, wynik …` to every line. |
 | Transfers | Reads the bank account, due date, payment form, split payment (MPP) and “paid” flag from each purchase invoice XML (once per invoice). *Transfer amount*: gross (or *do zapłaty* from the invoice) or net. *Copied amount*: `1518.44` (dot) or `1518,44` (comma). |
-| Invoice page | Page path, title, password and/or access token (see below). |
+| Invoice page | Always on – the vault is created and opened there. Page path, title, password and/or access token (see below). |
 | Variable | Optional: the last `msg.payload` also in a **global** or **flow** context variable. |
 
 Placeholders: `%kwota%` `%netto%` `%vat%` `%brutto%` `%kontrahent%` `%nip%` `%numer%` `%ksef%` `%data%` `%typ%`
@@ -134,12 +148,14 @@ per check, new invoices first, and every invoice only once.
 
 ### Invoice page
 
-With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under `httpNodeRoot`):
+The node serves `http://<node-red>:1880/afya/ksef` (under `httpNodeRoot`). From the top: company name, the month and
+the tiles with the operating profit, the status bar, open invoices from earlier months, the two tables, and at the
+bottom the transfer cards.
 
+* company and NIP, the **month** and tiles: **revenue** (received / waiting for), **costs** (paid / to pay) and
+  **operating profit** – current (received − paid) and expected (all revenue − all costs), net, gross or both,
 * a big status bar: **when KSeF was checked** and **whether the login worked** (green), the error (red) or a warning
   after 3 hours without a check – so you know the system works,
-* company and NIP, tiles: **revenue** (received / waiting for), **costs** (paid / to pay) and **operating profit** –
-  current (received − paid) and expected (all revenue − all costs), net, gross or both,
 * two tables like a journal – **Przychody** (sales) and **Koszty** (purchases): issue date, **due date**,
   invoice number, counterparty with NIP (purchases: also the **bank account** with *kopiuj*), **KSeF number** with
   a *kopiuj* (copy) button, amounts and a total row; **sort by issue date or by due date**,
@@ -149,8 +165,8 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
   **Pokaż zapłacone** button in the transfer list – only what is still open stays in view; the *Data wyst.* and
   *Termin* headers sort. A paid card stays fully readable – **green border and a ✓ zapłacona badge**,
 * **planned transfers**: every unpaid cost card has *Zaplanuj przelew na [date]* – the card gets a **blue border** and
-  a *🗓 przelew 20.12* badge (orange *· po terminie* when the date is after the due date); the day after that date the
-  invoice counts as **paid** (*✓ zapłacona · przelew 20.12*). *Zmień* / *Usuń plan* in the card; the plan is saved with
+  a *🗓 przelew 2026-12-20* badge (orange *· po terminie* when the date is after the due date); the day after that date the
+  invoice counts as **paid** (*✓ zapłacona · przelew 2026-12-20*). *Zmień* / *Usuń plan* in the card; the plan is saved with
   the ticks and is in `koszty[].zaplanowana`,
 * **open invoices from earlier months carry over**: unreceived revenue and **unpaid costs** stay at the very top
   (*Nieotrzymane / Niezapłacone z poprzednich miesięcy*) until you tick them; unpaid costs also stay among the transfer
@@ -169,9 +185,22 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
   attachment) mentions an amount to pay that is not the invoice amount, the row and the transfer card warn you,
 * **Do przelewu** under the costs – big cards, 2 per row: issue date, a **big due date** with a badge (red **PO TERMINIE ·
   N days**, *pay today*, *tomorrow*, *in N days*, *paid*), then amount, title, KSeF number and account. Ticking paid
-  happens in place – the card turns grey, nothing reloads or jumps; each card lists the recipient, **bank account**, **amount**, **title** (invoice number), each with a
-  *kopiuj* button; due date (overdue in red), paid invoices dimmed, split payment (MPP) with the VAT amount,
+  happens in place – the card gets a green border, nothing reloads or jumps; each card lists the recipient, **bank account**, **amount**, **title** (invoice number), each with a
+  *kopiuj* button, and a big **📋 Kopiuj tytuł + nr KSeF** button; due date (overdue in red), split payment (MPP) with the VAT amount,
   factor account, payment link; a wrong account checksum is flagged,
+* **transfer file** – tick *🏦 do pliku przelewów* in the cards (or press **🏦 Twórz plik przelewów** in the *Koszty*,
+  *Niezapłacone z poprzednich miesięcy* or *Do przelewu* heading – it selects that section's invoices), then
+  **Wygeneruj plik przelewów**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
+  never before today) – pick another day if you like, all transfers get that date. Format (the default is set in the
+  node, *Transfer file*): **Nest Bank** XML or CSV (UTF-8), **mBank** Elixir-0 (UTF-8, at most 50 transfers / 10 KB),
+  **ING** Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML,
+  without split payment) – split payment elsewhere as `/VAT/…/IDC/…/INV/…/TXT/…` (Elixir-0: code 53) – or **Excel**
+  (XLSX) to review / for the accountant. The formats were prepared only from publicly available descriptions – check
+  that your bank accepts the file; **bank names only identify the file format and belong to their owners**. PLN
+  invoices with a Polish account (NRB checksum) only. The account you pay from comes
+  from the vault (shown as the last 6 digits); without it the button is inactive. The selected invoices get a
+  **transfer plan** for that day. **The file is a draft – whoever approves the transfers in the bank must check every
+  one of them and is responsible for them** (see LICENSE),
 * clicking an amount in the tables copies it as `1518.44` (or `1518,44`),
 * arrows switch between the stored months (up to 13), badges for new invoices (last 48 h) and corrections,
 * works on a phone and in dark mode, refreshes itself every 15 minutes.
@@ -201,7 +230,7 @@ Put the page behind HTTPS / VPN when it is reachable from the internet – it sh
 | `koszty[].zaplanowana` | date of a transfer planned on the page (`YYYY-MM-DD`) |
 | `koszty[].platnosc.uwagi`, `kwotyWUwagach` | notes from the invoice and the amounts mentioned in payment notes |
 | `certyfikat` | with certificate login: subject, validity, fingerprint |
-| `sejf`, `tekstSejf` | with the vault: `otwarty` / `zamkniety` / `brak`; while locked `ok: false`, no KSeF query, `tekstSejf` = SMS text (once or at every check) |
+| `sejf`, `tekstSejf` | `otwarty` / `zamkniety` / `brak`; while locked `ok: false`, no KSeF query, `tekstSejf` = SMS text (once or at every check) |
 
 ### SMS test
 
@@ -231,7 +260,9 @@ Marcin Chuć · MIT · [dobry.doctor](https://dobry.doctor/)
 Węzeł Node-RED do **KSeF** (Krajowy System e-Faktur, API 2.0): czyta faktury bieżącego miesiąca (i poprzedniego)
 – **sprzedaż = przychody**, **zakupy = koszty** – i podaje, **które faktury są nowe**, z **numerami KSeF**.
 Gotowy tekst SMS, a do tego strona z dwiema tabelami jak w dzienniku i listą **Do przelewu** z kontami
-dostawców – każdy numer z przyciskiem **kopiuj**. Logowanie **tokenem KSeF** albo **certyfikatem KSeF**.
+dostawców – każdy numer z przyciskiem **kopiuj** – i **plikiem przelewów** (XML / CSV / Excel) z zaznaczonych faktur.
+Logowanie **tokenem KSeF** albo **certyfikatem KSeF** trzymanym tylko w **zaszyfrowanym sejfie**; faktury na dysku też
+są zaszyfrowane.
 
 ### Instalacja
 
@@ -249,22 +280,33 @@ i restart kontenera. Węzeł **ksef invoices** jest w grupie **AFYA**.
 
 * **Token KSeF** – w *Aplikacji Podatnika KSeF* → *Tokeny*; do odczytu faktur wystarczy uprawnienie
   *przeglądanie faktur*. Tokeny mają działać także po 2026 r.
-* **Certyfikat KSeF** typu *Uwierzytelnianie* – pliki `.crt` i `.key` z Aplikacji Podatnika i hasło klucza.
-  Wgrywasz oba pliki w oknie konfiguracji; węzeł sam podpisuje żądanie logowania (XAdES).
+* **Certyfikat KSeF** typu *Uwierzytelnianie* – pliki `.crt` i `.key` z Aplikacji Podatnika i hasło klucza;
+  węzeł sam podpisuje żądanie logowania (XAdES).
 
-Token, certyfikat, klucz i hasła są zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.
+Token i certyfikat trafiają **tylko do sejfu** na stronie WWW węzła (niżej) – nigdy do ustawień Node-RED.
 
-### Sejf – zalecana konfiguracja (wszystko przez stronę WWW)
+### Sejf – jedyna droga (wszystko przez stronę WWW)
 
-**Zalecane: token KSeF** tylko z uprawnieniem *przeglądanie faktur*, trzymany w **sejfie**. Taki token nie
-wystawi faktury, a tokeny zostają w KSeF także po 2026 r.
+Token albo certyfikat KSeF jest **tylko w sejfie** – innej opcji nie ma. **Zalecane: token KSeF** tylko z uprawnieniem
+*przeglądanie faktur*. Taki token nie wystawi faktury, a tokeny zostają w KSeF także po 2026 r.
 
 1. W *Aplikacji Podatnika KSeF* → *Tokeny* wygeneruj token **tylko** z *przeglądaniem faktur*.
-2. W węźle zaznacz **Token / certyfikat w sejfie**, wpisz NIP firmy, zaznacz **stronę WWW** i ustaw hasło strony
-   (albo token). Wdróż (Deploy). Do Node-RED nie wpisujesz nic tajnego.
+2. W węźle wpisz NIP firmy i ustaw hasło strony (albo token dostępu). Wdróż (Deploy). Do Node-RED nie wpisujesz nic tajnego.
 3. Otwórz stronę (np. `http://<node-red>:1880/afya/ksef`), zaloguj się, **Utwórz sejf**: wklej token (albo wgraj
-   `.crt` + `.key`), dwa razy podaj hasło do sejfu (min. 10 znaków) – zapisz je w menedżerze haseł.
+   `.crt` + `.key`), opcjonalnie **rachunek, z którego płacisz** (do plików przelewów), dwa razy podaj hasło do sejfu
+   (min. 10 znaków) – zapisz je w menedżerze haseł.
 4. Gotowe – węzeł od razu sprawdza KSeF. Hasła do sejfu nie zapisujemy nigdzie.
+
+**Faktury też są zaszyfrowane.** W sejfie jest losowy klucz danych; dziennik, odhaczenia „zapłacona” i plany przelewów
+oraz pobrane XML faktur są nim szyfrowane (AES-256-GCM, z nazwą pliku) – `<id>-dziennik.enc`, `<id>-zaplacone.enc`,
+`<id>-xml/*.xml.enc`. Przy zamkniętym sejfie nikt – nawet strona – ich nie odczyta. Zmiana hasła do sejfu nie szyfruje
+ich od nowa (klucz danych zostaje); usunięcie sejfu usuwa też je.
+
+**Przejście ze starszej wersji** (token / certyfikat w ustawieniach węzła, jawny `<id>.json`): węzeł już ich nie
+używa. Przy tworzeniu sejfu strona proponuje **„token z ustawień węzła”** – przenosimy go do sejfu **jednorazowo**
+i usuwamy z Node-RED (`flows_cred.json` zmieni się przy najbliższym wdrożeniu); jawne pliki dziennika, odhaczeń i XML
+szyfrujemy i kasujemy przy pierwszym otwarciu sejfu. Stary token leżał jawnie i mógł trafić do kopii zapasowych –
+najlepiej wygenerować nowy i użyć *Wymień token albo certyfikat*.
 
 **Po każdym restarcie** Node-RED albo komputera sejf jest zamknięty: węzeł w ogóle nie pyta KSeF, a w
 `msg.payload.tekstSejf` daje tekst do wysłania – **raz** po restarcie albo przy każdym sprawdzeniu, aż do podania
@@ -273,9 +315,11 @@ tylko o **hasło do sejfu** – otwiera sejf, loguje na stronę i od razu sprawd
 nie zamyka sejfu (to nie restart); usunięcie węzła – tak.
 
 **🔓 Sejf** na stronie: na wierzchu stan sejfu i *Zamknij sejf teraz*, reszta zwinięta – rozwijasz tylko to, czego
-potrzebujesz: **zmień hasło do sejfu**, **wymień token albo certyfikat** (np. nowy token po unieważnieniu starego –
-hasło do sejfu zostaje), **certyfikat KSeF z kluczem wygenerowanym w sejfie**, **usuń sejf**. Każda opcja wymaga hasła
-do sejfu; po wysłaniu strona rozwija tę samą sekcję z wynikiem.
+potrzebujesz: **rachunek do przelewów** (dodaj / zmień numer – wklejony numer czyścimy z „PL”, spacji i myślników,
+sprawdzamy 26 cyfr i sumę kontrolną, a na stronie widać tylko 6 ostatnich cyfr), **zmień hasło do sejfu**, **wymień
+token albo certyfikat** (np. nowy token po unieważnieniu starego – hasło do sejfu zostaje), **certyfikat KSeF z kluczem
+wygenerowanym w sejfie**, **usuń sejf** (razem z zaszyfrowanymi fakturami). Każda opcja wymaga hasła do sejfu; po
+wysłaniu strona rozwija tę samą sekcję z wynikiem.
 
 Jak to działa: sejf to plik `~/.node-red/afya-ksef/<id-węzła>-sejf.json` (prawa 0600) z samym szyfrogramem:
 klucz z hasła przez scrypt (N=2¹⁵, r=8, p=1, sól 16 B), AES-256-GCM. Jawnie jest tylko to, co w środku (token /
@@ -300,6 +344,9 @@ Gdy w sejfie jest token, logowanie zostaje tokenem (zalecane), a certyfikat jest
 
 ### Konfiguracja
 
+* **Sejf**: token / certyfikat tylko na stronie WWW (wyżej). *Sejf zamknięty*: tekst SMS raz po restarcie albo przy
+  każdym sprawdzeniu. *Identyfikacja* (certyfikat w sejfie): dane z certyfikatu albo odcisk.
+* **Strona z fakturami** – zawsze włączona (na niej tworzy się i otwiera sejf): ścieżka, tytuł, hasło i/lub token.
 * **Kwoty**: netto, brutto albo oba (netto, VAT, brutto) – w tabelach, sumach i `%kwota%`.
 * **Miesiąc wg**: daty wystawienia albo daty otrzymania w KSeF (nadania numeru – dla kosztów to data otrzymania faktury).
 * **Sprawdzaj też poprzedni miesiąc** – łapie faktury z poprzedniego miesiąca, które przyszły później.
@@ -320,27 +367,42 @@ XML faktur (dane do przelewu): najwyżej 12 przy jednym sprawdzeniu, każda fakt
 
 ### Strona z fakturami
 
-`http://<node-red>:1880/afya/ksef` – duży pasek **kiedy sprawdzono KSeF i czy logowanie się udało** (zielony / czerwony,
-ostrzeżenie po 3 godz. bez sprawdzenia), kafle **przychody** (otrzymano / czekamy), **koszty** (wydano / do wydania)
-i **zysk operacyjny** – obecny (otrzymano − wydano) i oczekiwany (przychody − koszty), tabele **Przychody** i **Koszty**
+`http://<node-red>:1880/afya/ksef` – od góry: nazwa firmy, **miesiąc** i kafle **przychody** (otrzymano / czekamy),
+**koszty** (wydano / do wydania) i **zysk operacyjny** – obecny (otrzymano − wydano) i oczekiwany (przychody − koszty),
+duży pasek **kiedy sprawdzono KSeF i czy logowanie się udało** (zielony / czerwony, ostrzeżenie po 3 godz. bez
+sprawdzenia), otwarte faktury z poprzednich miesięcy, tabele **Przychody** i **Koszty**
 (data wystawienia, **termin płatności**, numer faktury z linkami **PDF** i **XML**, kontrahent z NIP-em – w kosztach
 też **konto z przyciskiem kopiuj** – **numer KSeF z przyciskiem kopiuj**, kwoty, wiersz „Razem”), **sortowanie po dacie
 wystawienia albo terminie płatności** (też klikając nagłówki „Data wyst.” / „Termin”), **odhaczanie kółkiem** – koszty „zapłacona”, przychody „otrzymana” (zapisywane
 w Node-RED) i pod nimi
-**Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** (także „tytuł + nr KSeF”) – wszystko z przyciskiem
-*kopiuj*; karty po 2 w rzędzie z dużym terminem płatności i znaczkiem (czerwone **PO TERMINIE · N dni**, „zapłać dziś”,
+**Do przelewu** (na dole, karty): odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** – wszystko z przyciskiem
+*kopiuj*, do tego duży przycisk **📋 Kopiuj tytuł + nr KSeF**; karty po 2 w rzędzie z dużym terminem płatności i znaczkiem (czerwone **PO TERMINIE · N dni**, „zapłać dziś”,
 „jutro”, „za N dni”); odhaczenie działa w miejscu – karta dostaje **zieloną ramkę i znaczek ✓ zapłacona** i zostaje
 czytelna, strona się nie przeładowuje; zapłacone zjeżdżają pod kreskę przy następnym otwarciu; termin (po terminie na
 czerwono), split payment z kwotą VAT, konto faktora. **Plan przelewu**: w karcie niezapłaconego kosztu *Zaplanuj przelew
-na [dzień]* – karta dostaje **niebieską ramkę** i znaczek „🗓 przelew 20.12” (pomarańczowy „· po terminie”, gdy dzień
+na [dzień]* – karta dostaje **niebieską ramkę** i znaczek „🗓 przelew 2026-12-20” (pomarańczowy „· po terminie”, gdy dzień
 przelewu jest po terminie płatności), a **następnego dnia po dniu przelewu faktura jest zapłacona** („✓ zapłacona ·
-przelew 20.12”); *Zmień* / *Usuń plan* w karcie, plan w `koszty[].zaplanowana`. Kliknięcie kwoty w tabeli kopiuje ją jako
+przelew 2026-12-20”); *Zmień* / *Usuń plan* w karcie, plan w `koszty[].zaplanowana`. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
 Zapłacone koszty i otrzymane przychody chowają się pod paskiem **Zapłacone / Otrzymane** (w tabelach) i pod przyciskiem
 **Pokaż zapłacone** (w przelewach) – na wierzchu zostaje tylko to, co otwarte. **Otwarte faktury z poprzednich
 miesięcy przechodzą na bieżący**: nieotrzymane przychody i **niezapłacone koszty** są na samej górze strony, dopóki ich
 nie odhaczysz; niezapłacone koszty są też w kartach przelewów (ze znaczkiem „z listopada 2026”), a kafle pokazują je
 w osobnym wierszu „z poprzednich miesięcy” (sumy miesiąca i zysk się nie zmieniają).
+
+**Plik przelewów.** W kartach zaznacz *🏦 do pliku przelewów* (albo kliknij **🏦 Twórz plik przelewów** przy nagłówku
+*Koszty*, *Niezapłacone z poprzednich miesięcy* lub *Do przelewu* – zaznaczy faktury tej sekcji) i **Wygeneruj plik
+przelewów**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
+dziś) – możesz wybrać inny dzień, wszystkie przelewy dostaną tę datę. Format (domyślny ustawiasz w węźle, *Plik
+przelewów*): **Nest Bank** XML albo CSV (UTF-8), **mBank** Elixir-0 (UTF-8, najwyżej 50 przelewów / 10 KB), **ING**
+Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML, bez podzielonej
+płatności) – podzielona płatność w pozostałych jako `/VAT/…/IDC/…/INV/…/TXT/…` (Elixir-0: kod 53) – albo **Excel** (XLSX)
+– zestawienie do wglądu, dla księgowej. Formaty opracowane wyłącznie na podstawie publicznie dostępnych w internecie
+opisów – sprawdź, czy Twój bank przyjmuje plik; **nazwy banków służą tylko do identyfikacji formatu i należą do ich
+właścicieli**. Tylko faktury w PLN z polskim kontem (poprawna suma kontrolna NRB). Rachunek, z którego płacisz, jest
+w sejfie (na stronie 6 ostatnich cyfr); bez niego przycisk jest nieaktywny. Zaznaczone faktury dostają **plan przelewu**
+na ten dzień. **Plik to tylko projekt – kto zatwierdza przelewy w banku, ma obowiązek sprawdzić każdy z nich i za nie
+odpowiada** (zob. LICENSE).
 
 **Rozliczenie na fakturze** (`Rozliczenie` – np. rata za telefon, opłaty wspólnoty): do przelewu idzie kwota
 **do zapłaty** z faktury, a nie samo brutto – karta pokazuje „faktura … + obciążenia … = …”, w tabeli jest znaczek
@@ -353,7 +415,7 @@ Na dole strony: logo i link dobry.doctor oraz ORCID autora.
 **PDF** otwiera czytelną fakturę (strony, pozycje z **netto, VAT i brutto**, podsumowanie z brutto dla każdej stawki, rozliczenie, płatność, **uwagi i załącznik**, link weryfikacyjny
 KSeF) z przyciskiem *Zapisz PDF / drukuj*; kwoty w uwagach o płatności są podświetlone, a gdy w opisie jest **inna kwota
 niż na fakturze** – ostrzeżenie ⚠ w tabeli, w karcie przelewu i w SMS-ie. **XML** pokazuje / pobiera plik z KSeF.
-Pobrany XML jest trzymany **30 dni** (`~/.node-red/afya-ksef/<id-węzła>-xml/`), potem pobierany od nowa.
+Pobrany XML jest trzymany **30 dni** (zaszyfrowany, `~/.node-red/afya-ksef/<id-węzła>-xml/`), potem pobierany od nowa.
 
 ![Transfer cards – fictional data](https://raw.githubusercontent.com/mchuc/node-red-contrib-afya-ksef/main/docs/transfers.png)
 

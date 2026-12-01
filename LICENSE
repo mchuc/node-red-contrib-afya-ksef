@@ -43,3 +43,33 @@ rolę zabezpieczenia tego węzła i za nie odpowiada: edytor Node-RED
 zapasowe, hasło do sejfu oraz uprawnienia nadane tokenowi lub certyfikatowi
 KSeF (do tego węzła wystarczy przeglądanie faktur). Używaj go tylko wtedy,
 gdy rozumiesz te ryzyka.
+
+--------------------------------------------------------------------------------
+
+Transfer files
+
+The node can prepare a file of bank transfers (XML, CSV or Excel) from the
+selected purchase invoices: recipient, account number, amount, title and date
+are taken from the invoice data in KSeF and may be wrong – an invoice can carry
+a mistaken or fraudulent account number. The file is only a draft. The person
+who imports it and approves the transfers in the bank must check every transfer
+(recipient, account number, amount, title, date, split payment) before approving
+it, and bears full responsibility for the transfers made. The author accepts no
+liability for any payment made with or because of such a file. The file formats
+were prepared only from publicly available descriptions; names of banks are used
+only to identify a file format and belong to their owners – no bank endorses or
+supports this software.
+
+Pliki przelewów
+
+Węzeł może przygotować plik przelewów (XML, CSV albo Excel) z zaznaczonych
+faktur zakupu: odbiorca, numer rachunku, kwota, tytuł i data pochodzą z danych
+faktur w KSeF i mogą być błędne – na fakturze może być pomyłkowy albo
+podstawiony numer rachunku. Plik jest tylko projektem. Osoba, która go importuje
+i zatwierdza przelewy w banku, ma obowiązek sprawdzić każdy przelew (odbiorcę,
+numer rachunku, kwotę, tytuł, datę, podzieloną płatność) przed zatwierdzeniem
+i ponosi pełną odpowiedzialność za wykonane przelewy. Autor nie odpowiada za
+żadną płatność wykonaną przy użyciu takiego pliku albo w jego następstwie.
+Formaty plików opracowano wyłącznie na podstawie publicznie dostępnych opisów;
+nazwy banków służą tylko do identyfikacji formatu i należą do ich właścicieli –
+żaden bank nie rekomenduje ani nie wspiera tego oprogramowania.

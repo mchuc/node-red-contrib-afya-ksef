@@ -123,7 +123,7 @@ test('strona: sekcja „Do przelewu” – konto, kwota, tytuł do skopiowania; 
   assert.ok(html.includes(`<dt>Nr KSeF</dt><dd><span class="mono">${hm.ksef}</span><button type="button" class="kp" data-c="${hm.ksef}" title="Kopiuj numer KSeF: ${hm.ksef}">kopiuj</button></dd>`));
   assert.ok(html.includes(`data-c="HM/77/2026 KSeF ${hm.ksef}"`));
   // kolejność: wystawiona, DUŻY termin, znaczek PO TERMINIE, potem kwota, tytuł, nr KSeF, konto
-  assert.match(html, /<div class="pz-t po"><div><small>Wystawiona<\/small><span class="wyst">\d{2}\.\d{2}\.\d{4}<\/span><\/div>\s*<div><small>Termin płatności<\/small><span class="term">10\.01\.2000<\/span><\/div><span class="beacon bc-po">po terminie · \d+ dni<\/span><\/div>/);
+  assert.match(html, /<div class="pz-t po"><div><small>Wystawiona<\/small><span class="wyst">\d{4}-\d{2}-\d{2}<\/span><\/div>\s*<div><small>Termin płatności<\/small><span class="term">2000-01-10<\/span><\/div><span class="beacon bc-po">po terminie · \d+ dni<\/span><\/div>/);
   const karta = html.slice(html.indexOf(`id="p-${hm.ksef}"`));
   const kolejnosc = ['Wystawiona', 'Termin płatności', 'Kwota brutto', 'Tytuł', 'Nr KSeF', 'Konto'].map((t) => karta.indexOf(t));
   assert.deepEqual([...kolejnosc].sort((a, b) => a - b), kolejnosc);
@@ -148,13 +148,13 @@ test('strona: brak danych i błąd ostatniego sprawdzenia', () => {
   const { stan: s } = stan();
   s.blad = 'KSeF: przekroczony limit zapytań';
   s.czasBledu = new Date(Date.now() + 1000).toISOString();
-  assert.match(stronaFaktur(s, {}), /<div class="spr bl"><b>Sprawdzono: [\d.]+, [\d:]+<\/b><span class="st2">✗ sprawdzenie nieudane<\/span><span>KSeF: przekroczony limit zapytań<\/span><span class="sub">ostatnie udane: /);
+  assert.match(stronaFaktur(s, {}), /<div class="spr bl"><b>Sprawdzono: \d{4}-\d{2}-\d{2} [\d:]+<\/b><span class="st2">✗ sprawdzenie nieudane<\/span><span>KSeF: przekroczony limit zapytań<\/span><span class="sub">ostatnie udane: /);
   s.blad = 'Logowanie do KSeF nieudane (450): Nieprawidłowy token';
   assert.match(stronaFaktur(s, {}), /✗ logowanie do KSeF nieudane/);
   // udane sprawdzenie: duży zielony pasek z datą i sposobem logowania
   s.blad = null;
   s.metoda = 'cert';
-  assert.match(stronaFaktur(s, {}), /<div class="spr ok"><b>Sprawdzono: \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}<\/b><span class="st2">✓ zalogowano do KSeF certyfikatem KSeF<\/span><\/div>/);
+  assert.match(stronaFaktur(s, {}), /<div class="spr ok"><b>Sprawdzono: \d{4}-\d{2}-\d{2} \d{2}:\d{2}<\/b><span class="st2">✓ zalogowano do KSeF certyfikatem KSeF<\/span><\/div>/);
   // 4 godziny bez sprawdzenia – ostrzeżenie, że coś nie działa
   s.czas = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
   assert.match(stronaFaktur(s, {}), /<div class="spr st">.*⚠ 4 godz\. bez sprawdzenia/);
@@ -259,7 +259,7 @@ test('strona: odhaczenie „zapłacona” – kółko w tabeli, przycisk w karci
   s.zaplacone = {};
   hm.platnosc = { zaplacono: true, dataZaplaty: '2026-11-03', konta: [], kontaFaktora: [], uwagi: [] };
   html = stronaFaktur(s, {});
-  assert.match(html, /<span class="zb on" title="zapłacona – według faktury \(03\.11\.2026\)"><span class="ik"><\/span><\/span>/);
+  assert.match(html, /<span class="zb on" title="zapłacona – według faktury \(2026-11-03\)"><span class="ik"><\/span><\/span>/);
 });
 
 test('trasy: PDF (podgląd) i XML z cache węzła, odhaczanie POST – sesja, token, inne pochodzenie', async () => {
@@ -353,10 +353,10 @@ test('znaczek terminu: po terminie / dziś / jutro / za N dni / bez terminu / za
   assert.deepEqual(znaczekTerminu(f('2026-11-01'), { zaplacona: true }, '2026-11-30').tekst, '✓ zapłacona');
   assert.deepEqual(znaczekTerminu({ ...f('2026-11-01'), rodzaj: 'przychod' }, { zaplacona: true }, '2026-11-30').tekst, '✓ otrzymana');
   // plan przelewu
-  assert.deepEqual(znaczekTerminu(f('2026-12-10'), { zaplacona: false, plan: '2026-12-05' }, '2026-11-30'), { klasa: 'bc-plan', tekst: '🗓 przelew 05.12', tlo: ' plan' });
+  assert.deepEqual(znaczekTerminu(f('2026-12-10'), { zaplacona: false, plan: '2026-12-05' }, '2026-11-30'), { klasa: 'bc-plan', tekst: '🗓 przelew 2026-12-05', tlo: ' plan' });
   assert.deepEqual(znaczekTerminu(f('2026-11-30'), { zaplacona: false, plan: '2026-11-30' }, '2026-11-30').tekst, '🗓 przelew dziś');
-  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: false, plan: '2026-12-03' }, '2026-11-30'), { klasa: 'bc-plan bc-plan-po', tekst: '🗓 przelew 03.12 · po terminie', tlo: ' plan' });
-  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: true, zrodlo: 'plan', plan: '2026-11-28' }, '2026-11-30').tekst, '✓ zapłacona · przelew 28.11');
+  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: false, plan: '2026-12-03' }, '2026-11-30'), { klasa: 'bc-plan bc-plan-po', tekst: '🗓 przelew 2026-12-03 · po terminie', tlo: ' plan' });
+  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: true, zrodlo: 'plan', plan: '2026-11-28' }, '2026-11-30').tekst, '✓ zapłacona · przelew 2026-11-28');
 });
 
 test('plan przelewu ze strony: formularz „Zaplanuj”, niebieska ramka do dnia przelewu, potem zielona z tickiem; „Usuń plan”', async () => {
@@ -390,14 +390,14 @@ test('plan przelewu ze strony: formularz „Zaplanuj”, niebieska ramka do dnia
   assert.deepEqual(wywolania.at(-1), [hm.ksef, false, jutro]);
   k = karta(await strona());
   assert.match(k, /^<article class="pz zapl" /);
-  assert.ok(k.includes(`🗓 przelew ${jutro.slice(8, 10)}.${jutro.slice(5, 7)}`));
-  assert.match(k, /Przelew zaplanowany na <b>[\d.]+<\/b>[\s\S]*>Zmień<\/button><button type="submit" name="data" value="" formnovalidate class="pl-x"/);
+  assert.ok(k.includes(`🗓 przelew ${jutro}`));
+  assert.match(k, /Przelew zaplanowany na <b>\d{4}-\d{2}-\d{2}<\/b>[\s\S]*>Zmień<\/button><button type="submit" name="data" value="" formnovalidate class="pl-x"/);
 
   // dzień przelewu minął → zapłacona: zielona ramka, tick, bez formularza planu
   s.zaplacone = { [hm.ksef]: { plan: '2026-01-02', czas: 'x' } };
   k = karta(await strona());
   assert.match(k, /^<article class="pz zap" /);
-  assert.match(k, /✓ zapłacona · przelew 02\.01/);
+  assert.match(k, /✓ zapłacona · przelew 2026-01-02/);
   assert.doesNotMatch(k, /class="zpl/);
 
   // usuń plan; zła data → błąd bez zmian
@@ -480,7 +480,9 @@ test('strona: nieotrzymane przychody z poprzednich miesięcy na samej górze, do
   const stary = s.miesiace[poprz].przychody[0];
   let html = stronaFaktur(s, {});
   const gora = html.indexOf('<section class="zal" id="zalegle">');
-  assert.ok(gora > 0 && gora < html.indexOf('<div class="mies">'), 'sekcja nad nawigacją miesięcy');
+  // kolejność: firma → miesiąc i kafle (zysk) → zaległe → tabele → karty przelewów
+  assert.ok(html.indexOf('<div class="mies">') < html.indexOf('<div class="kafle">') && html.indexOf('<div class="kafle">') < gora, 'miesiąc i kafle nad sekcją');
+  assert.ok(gora > 0 && gora < html.indexOf('<h2 id="t-przychody">'), 'sekcja nad tabelami');
   assert.match(html, /⏳ Nieotrzymane z poprzednich miesięcy <span class="ile">1 faktura · 2 160,00 zł brutto<\/span>/);
   assert.ok(html.slice(gora).includes(`<tr id="k-${stary.ksef}">`));
   // w poprzednim miesiącu – bez sekcji (nic wcześniejszego)
@@ -505,7 +507,9 @@ test('strona: niezapłacone koszty z poprzednich miesięcy przechodzą na bież�
   const stary = s.miesiace[poprz].koszty[0];
   let html = stronaFaktur(s, {});
   const gora = html.indexOf('<section class="zal zal-k" id="zalegle-k">');
-  assert.ok(gora > 0 && gora < html.indexOf('<div class="mies">'), 'sekcja nad nawigacją miesięcy');
+  // kolejność: firma → miesiąc i kafle (zysk) → zaległe → tabele → karty przelewów
+  assert.ok(html.indexOf('<div class="mies">') < html.indexOf('<div class="kafle">') && html.indexOf('<div class="kafle">') < gora, 'miesiąc i kafle nad sekcją');
+  assert.ok(gora > 0 && gora < html.indexOf('<h2 id="t-przychody">'), 'sekcja nad tabelami');
   assert.match(html, /⏳ Niezapłacone z poprzednich miesięcy <span class="ile">1 faktura · 369,00 zł brutto<\/span>/);
   assert.ok(html.slice(gora).includes(`<tr id="k-${stary.ksef}">`));
   // karta w „Do przelewu” ze znaczkiem miesiąca, przed kartą bieżącego miesiąca
