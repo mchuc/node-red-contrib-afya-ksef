@@ -660,13 +660,14 @@
     click on an amount in the tables copies it as <code>1518.44</code> (or <code>1518,44</code>). Copying works over
     plain http in the local network too. Arrows switch between the stored months (up to 13). Access: page password
     and/or access token (<code>?token=…</code>); without both the page stays off.</p>
-  <p><b>Transfer file</b> – tick <i>do pliku przelewów</i> in the transfer cards (or <i>Twórz plik przelewów</i> at a
-    section heading), then <i>Wygeneruj plik przelewów</i>: the browser's date picker with the <b>recommended date –
+  <p><b>Transfer file</b> – costs as tiles or a list (switch at the Koszty heading); add invoices with
+    <i>＋ Do paczki przelewów</i> (or <i>Zaznacz do paczki przelewów</i> at a section heading) – the transfers bar appears
+    once one is selected – then <i>Przelewy – wygeneruj plik</i>: the browser's date picker with the <b>recommended date –
     the first due date</b> of the selected invoices (it can be changed; all transfers get that date) and the format
     (Nest Bank XML / CSV, mBank or ING Elixir-0, VeloBank XML, PKO BP pain.001 – based only on publicly available
     format descriptions; bank names only identify the format and belong to their owners – or Excel XLSX). PLN with a Polish
     account only; the account you pay from comes from the vault (last 6 digits shown), without it the button is
-    inactive. The invoices get a transfer plan for that day. <b>The file is a draft: whoever approves the transfers in
+    inactive. After the download the page asks whether to mark the invoices as planned for that day. <b>The file is a draft: whoever approves the transfers in
     the bank must check each of them and is responsible for them</b> (LICENSE).</p>
 
   <h3>Details</h3>
@@ -700,13 +701,14 @@
     zapłaconej – zielona ramka i ✓), <b>plan przelewu na dzień</b> (niebieska ramka; dzień po nim faktura jest zapłacona), konto pod sprzedawcą,
     linki <b>PDF</b> (czytelna faktura z uwagami i załącznikiem – zapisz jako PDF) i <b>XML</b> (cache 30 dni).
     Gdy w opisie faktury jest inna kwota niż na fakturze – ostrzeżenie ⚠. Dostęp po haśle albo z linku z tokenem.</p>
-  <p><b>Plik przelewów</b> – w kartach przelewów zaznacz <i>do pliku przelewów</i> (albo <i>Twórz plik przelewów</i> przy
-    nagłówku sekcji) i <i>Wygeneruj plik przelewów</i>: zwykły kalendarz przeglądarki z <b>rekomendowaną datą – terminem
+  <p><b>Plik przelewów</b> – koszty jako kafelki albo lista (przełącznik przy nagłówku Koszty); faktury dodajesz
+    przyciskiem <i>＋ Do paczki przelewów</i> (albo <i>Zaznacz do paczki przelewów</i> przy nagłówku sekcji) – pasek przelewów
+    pojawia się, gdy zaznaczysz choć jedną – i <i>Przelewy – wygeneruj plik</i>: zwykły kalendarz przeglądarki z <b>rekomendowaną datą – terminem
     pierwszej płatności</b>, która musi wyjść (można ją zmienić, wszystkie przelewy dostaną tę datę), i format: XML albo
     Nest Bank XML / CSV, mBank albo ING Elixir-0, VeloBank XML, PKO BP pain.001 – wyłącznie na podstawie publicznie
     dostępnych opisów; nazwy banków służą tylko do identyfikacji formatu i należą do ich właścicieli – albo Excel (XLSX). Tylko PLN i polskie konta;
-    rachunek, z którego płacisz, jest w sejfie (widać 6 ostatnich cyfr), bez niego przycisk jest nieaktywny. Faktury
-    dostają plan przelewu na ten dzień. <b>Plik to projekt: kto zatwierdza przelewy w banku, sprawdza każdy z nich i za
+    rachunek, z którego płacisz, jest w sejfie (widać 6 ostatnich cyfr), bez niego przycisk jest nieaktywny. Po pobraniu
+    strona pyta, czy oznaczyć faktury jako zaplanowane do zapłaty na ten dzień. <b>Plik to projekt: kto zatwierdza przelewy w banku, sprawdza każdy z nich i za
     nie odpowiada</b> (LICENSE).</p>
 
   <p><small>Marcin Chuć · MIT · <a href="https://dobry.doctor/" target="_blank" rel="noopener">dobry.doctor</a> ·

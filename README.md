@@ -188,9 +188,12 @@ bottom the transfer cards.
   happens in place – the card gets a green border, nothing reloads or jumps; each card lists the recipient, **bank account**, **amount**, **title** (invoice number), each with a
   *kopiuj* button, and a big **📋 Kopiuj tytuł + nr KSeF** button; due date (overdue in red), split payment (MPP) with the VAT amount,
   factor account, payment link; a wrong account checksum is flagged,
-* **transfer file** – tick *🏦 do pliku przelewów* in the cards (or press **🏦 Twórz plik przelewów** in the *Koszty*,
-  *Niezapłacone z poprzednich miesięcy* or *Do przelewu* heading – it selects that section's invoices), then
-  **Wygeneruj plik przelewów**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
+* **costs as tiles or a list** – *▦ Kafelki* (the transfer cards, default) or *☰ Lista* (the table) at the *Koszty*
+  heading, remembered by the browser; *Ukryj zaplanowane* hides invoices that already have a planned transfer.
+  Every row and card has clear buttons: **Oznacz jako zapłaconą / Odznacz jako zapłaconą** and **＋ Do paczki przelewów**,
+* **transfer file** – add invoices with *＋ Do paczki przelewów* (or **🏦 Zaznacz do paczki przelewów** at a section
+  heading – it selects the whole section); the transfers bar appears at the bottom of the screen only once at least one
+  invoice is selected, then **🏦 Przelewy – wygeneruj plik**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
   never before today) – pick another day if you like, all transfers get that date. Format (the default is set in the
   node, *Transfer file*): **Nest Bank** XML or CSV (UTF-8), **mBank** Elixir-0 (UTF-8, at most 50 transfers / 10 KB),
   **ING** Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML,
@@ -198,8 +201,9 @@ bottom the transfer cards.
   (XLSX) to review / for the accountant. The formats were prepared only from publicly available descriptions – check
   that your bank accepts the file; **bank names only identify the file format and belong to their owners**. PLN
   invoices with a Polish account (NRB checksum) only. The account you pay from comes
-  from the vault (shown as the last 6 digits); without it the button is inactive. The selected invoices get a
-  **transfer plan** for that day. **The file is a draft – whoever approves the transfers in the bank must check every
+  from the vault (shown as the last 6 digits); without it the button is inactive. After the download the page asks
+  whether to mark the invoices as **planned for payment** on that day (*Tak* / *Nie teraz*) – the file alone changes
+  nothing. Long invoice notes in the cards show 2 lines and *… więcej*. **The file is a draft – whoever approves the transfers in the bank must check every
   one of them and is responsible for them** (see LICENSE),
 * clicking an amount in the tables copies it as `1518.44` (or `1518,44`),
 * arrows switch between the stored months (up to 13), badges for new invoices (last 48 h) and corrections,
@@ -390,9 +394,14 @@ miesięcy przechodzą na bieżący**: nieotrzymane przychody i **niezapłacone k
 nie odhaczysz; niezapłacone koszty są też w kartach przelewów (ze znaczkiem „z listopada 2026”), a kafle pokazują je
 w osobnym wierszu „z poprzednich miesięcy” (sumy miesiąca i zysk się nie zmieniają).
 
-**Plik przelewów.** W kartach zaznacz *🏦 do pliku przelewów* (albo kliknij **🏦 Twórz plik przelewów** przy nagłówku
-*Koszty*, *Niezapłacone z poprzednich miesięcy* lub *Do przelewu* – zaznaczy faktury tej sekcji) i **Wygeneruj plik
-przelewów**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
+**Koszty jako kafelki albo lista.** Przy nagłówku *Koszty*: *▦ Kafelki* (karty przelewów, domyślnie) albo *☰ Lista*
+(tabela) – przeglądarka pamięta wybór; *Ukryj zaplanowane* chowa faktury z zaplanowanym przelewem. W każdym wierszu
+i każdej karcie są wyraźne przyciski **Oznacz jako zapłaconą / Odznacz jako zapłaconą** i **＋ Do paczki przelewów**,
+a w liście stan terminu ma znaczek jak w kartach (🗓 przelew …, po terminie, zapłać dziś).
+
+**Plik przelewów.** Dodaj faktury przyciskiem *＋ Do paczki przelewów* (albo **🏦 Zaznacz do paczki przelewów** przy
+nagłówku sekcji – zaznaczy całą sekcję); pasek przelewów pojawia się na dole ekranu dopiero, gdy zaznaczysz choć jedną
+fakturę – tam **🏦 Przelewy – wygeneruj plik**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
 dziś) – możesz wybrać inny dzień, wszystkie przelewy dostaną tę datę. Format (domyślny ustawiasz w węźle, *Plik
 przelewów*): **Nest Bank** XML albo CSV (UTF-8), **mBank** Elixir-0 (UTF-8, najwyżej 50 przelewów / 10 KB), **ING**
 Elixir-0 / PLI (Windows-1250), **VeloBank** XML (ISO-8859-2), **PKO BP** ISO 20022 pain.001.001.09 (XML, bez podzielonej
@@ -400,8 +409,9 @@ płatności) – podzielona płatność w pozostałych jako `/VAT/…/IDC/…/IN
 – zestawienie do wglądu, dla księgowej. Formaty opracowane wyłącznie na podstawie publicznie dostępnych w internecie
 opisów – sprawdź, czy Twój bank przyjmuje plik; **nazwy banków służą tylko do identyfikacji formatu i należą do ich
 właścicieli**. Tylko faktury w PLN z polskim kontem (poprawna suma kontrolna NRB). Rachunek, z którego płacisz, jest
-w sejfie (na stronie 6 ostatnich cyfr); bez niego przycisk jest nieaktywny. Zaznaczone faktury dostają **plan przelewu**
-na ten dzień. **Plik to tylko projekt – kto zatwierdza przelewy w banku, ma obowiązek sprawdzić każdy z nich i za nie
+w sejfie (na stronie 6 ostatnich cyfr); bez niego przycisk jest nieaktywny. Po pobraniu pliku strona pyta, czy oznaczyć
+faktury jako **zaplanowane do zapłaty** na ten dzień (*Tak* / *Nie teraz*) – sam plik niczego nie zmienia. Długie uwagi
+z faktury w kartach: 2 linijki i *… więcej*. **Plik to tylko projekt – kto zatwierdza przelewy w banku, ma obowiązek sprawdzić każdy z nich i za nie
 odpowiada** (zob. LICENSE).
 
 **Rozliczenie na fakturze** (`Rozliczenie` – np. rata za telefon, opłaty wspólnoty): do przelewu idzie kwota

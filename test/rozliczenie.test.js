@@ -25,8 +25,11 @@ function koszt(plik, { netto, brutto, nip = '5555555555', nazwa = 'Sprzedawca', 
   return f;
 }
 const tekst = (html) => html.replace(/<style>[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>|<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
-const strona = (koszty, opcje = {}) =>
-  stronaFaktur({ miesiace: { [biez]: F.dziennik(biez, [], koszty) }, firma: MY.nazwa, nip: MY.nip, tryb: 'brutto', przelewy: true, trybPrzelewu: 'brutto', separator: ',', czas: new Date().toISOString(), ...opcje }, {});
+/** Strona w obu widokach kosztów: kafelki (karty przelewów) + lista (tabela). */
+const strona = (koszty, opcje = {}) => {
+  const st = { miesiace: { [biez]: F.dziennik(biez, [], koszty) }, firma: MY.nazwa, nip: MY.nip, tryb: 'brutto', przelewy: true, trybPrzelewu: 'brutto', separator: ',', czas: new Date().toISOString(), ...opcje };
+  return stronaFaktur(st, {}) + stronaFaktur(st, { widok: 'lista' });
+};
 
 test('XML: rozliczenie – obciążenia (z sumą i bez), do zapłaty', () => {
   const w = czytajPlatnosc(xml('fa3-rozliczenie.xml'));
@@ -61,7 +64,7 @@ test('strona: karta „Do zapłaty” z rozliczeniem, znaczek w tabeli, kafle: k
   // karta przelewu
   assert.match(html, /<dt>Do zapłaty<\/dt><dd><span class="duza cv">1708,46<\/span>/);
   assert.match(t, /Rozliczenie faktura 580,06 zł \+ obciążenia 1 128,40 zł \(18 poz\.\) = 1 708,46 zł – pozycje w PDF/);
-  assert.match(t, /Do przelewu 1 faktura do zapłaty · 1 708,46 zł/);
+  assert.match(t, /Do przelewu: 1 faktura do zapłaty · 1 708,46 zł/);
   assert.match(t, /Komentarz: Naliczenia 11\/2026/); // opis dodatkowy zostaje
   assert.doesNotMatch(t, /obciążenie 179\.55/); // pozycje rozliczenia – tylko w PDF
   // tabela: wartość faktury + znaczek „do zapłaty”
@@ -108,7 +111,7 @@ test('nadpłata „do rozliczenia” – nic do zapłaty: bez karty przelewu, zn
   assert.equal(F.nadplata(f), 76.19);
   const html = strona([f]);
   assert.match(html, /nadpłata 76,19 – nic do zapłaty/);
-  assert.doesNotMatch(html, /<h2 id="przelewy">/);
+  assert.doesNotMatch(html, /<article class="pz/); // bez karty przelewu
   assert.match(F.polaSms(f).platnosc, /nadpłata do rozliczenia 76,19 zł – nic do zapłaty/);
 });
 

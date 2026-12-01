@@ -182,8 +182,13 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   const dzis = F.dzisWarszawa();
   const html = (await zadanie('get')).body;
   // przyciski w sekcjach, panel z kalendarzem i 6 cyframi rachunku (pełnego numeru nie ma na stronie)
-  assert.match(html, /<h2 id="t-koszty">Koszty[\s\S]*?<a class="pp-sek" href="#pp" data-ksef="[^"]+"[^>]*>🏦 Twórz plik przelewów<\/a><\/h2>/);
-  assert.match(html, /<details class="pp-okno"><summary>🏦 Wygeneruj plik przelewów<\/summary>/);
+  assert.match(html, /<h2 id="t-koszty">Koszty[\s\S]*?<a class="pp-sek" href="#pp" data-ksef="[^"]+"[^>]*>🏦 Zaznacz do paczki przelewów<\/a><\/h2>/);
+  assert.match(html, /<form id="pp" class="pp"[^>]*>[\s\S]*?<button type="button" class="pp-czysc">Wyczyść<\/button>[\s\S]*?<details class="pp-okno"><summary>🏦 Przelewy – wygeneruj plik<\/summary>/);
+  // „do paczki przelewów” – w rogu karty (kafelki) i w wierszu listy
+  assert.match(html, /<div class="pz-r"><label class="pk" title="Zaznacz do paczki przelewów"><input type="checkbox" name="ksef"[^>]*><span class="pk-n">＋ Do paczki przelewów<\/span><span class="pk-t">✓ W paczce przelewów<\/span><\/label>/);
+  const lista = (await zadanie('get', { query: { w: 'lista' } }));
+  assert.equal(lista.naglowki['Set-Cookie'], 'afya_ksef_pp1_w=lista; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax');
+  assert.match(lista.body, /<td class="zc"><form[\s\S]*?<span class="zb-t">Oznacz jako zapłaconą<\/span><\/button><\/form><label class="pk pk-m"/);
   assert.match(html, /<span class="pp-k">•••• 355387 <a class="pp-rb" href="[^"]*sejf=1[^"]*">Zmień numer rachunku<\/a>/);
   assert.ok(!html.includes(MOJE));
   assert.match(html, /<p class="pp-rek" hidden><\/p>/); // rekomendacja: termin pierwszej płatności (skrypt)
@@ -203,7 +208,7 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   assert.equal(odp.status, 404);
   assert.deepEqual(plany, []);
 
-  // plik: wszystkie zaznaczone z tą samą datą, faktury dostają plan przelewu
+  // plik: wszystkie zaznaczone z tą samą datą – sam plik niczego w fakturach nie zmienia
   const dzien = `${biez}-25` < dzis ? dzis : `${biez}-25`;
   odp = await zadanie('post', { body: { akcja: 'plik-przelewow', ksef: koszty.map((f) => f.ksef), data: dzien, format: 'xml' }, accept: 'application/xml, application/json' });
   assert.equal(odp.status, 200, odp.body);
@@ -211,7 +216,7 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   assert.equal(odp.naglowki['Content-Disposition'], `attachment; filename="przelewy-${dzien}.xml"`);
   assert.equal((odp.body.match(/<przelew>/g) || []).length, koszty.length);
   assert.equal((odp.body.match(new RegExp(`<data>${dzien}</data>`, 'g')) || []).length, koszty.length);
-  assert.deepEqual(plany, koszty.map((f) => [f.ksef, dzien]));
+  assert.deepEqual(plany, [], 'bez pytania nic nie jest planowane');
   // CSV i Excel tą samą drogą
   odp = await zadanie('post', { body: { akcja: 'plik-przelewow', ksef: koszty[0].ksef, data: dzien, format: 'csv' } });
   assert.equal(odp.naglowki['Content-Type'], 'text/csv; charset=utf-8');
@@ -222,15 +227,25 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   assert.match(html, /<select id="pp-fmt" name="format"><option value="nest-xml" selected>Nest Bank – XML \(UTF-8\)<\/option><option value="nest-csv">[\s\S]*<option value="mbank">[\s\S]*<option value="ing">[\s\S]*<option value="velo-xml">[\s\S]*<option value="pko-pain001">[\s\S]*<option value="xlsx">/);
   assert.match(html, /nazwy banków służą tylko do identyfikacji formatu i należą do ich właścicieli/);
   assert.match(html, /⚠ Plik to tylko projekt\. Przed zatwierdzeniem w banku sprawdź każdy przelew/);
-  // zaplanowane, ale jeszcze niezapłacone – dalej można je dodać do pliku; zapłacone – nie
+  assert.match(html, /<div class="pp-pyt" hidden role="alertdialog"[^>]*><p class="pp-pyt-t"><\/p><button type="button" class="pp-tak">Tak, oznacz jako zaplanowane<\/button><button type="button" class="pp-nie">Nie teraz<\/button><\/div>/);
+  assert.doesNotMatch((await zadanie('get')).body, /class="pz zapl"/);
+  // „Tak” na pytaniu po pobraniu → plan przelewu na ten dzień
+  odp = await zadanie('post', { body: { akcja: 'zaplanuj-wiele', ksef: koszty.map((f) => f.ksef), data: dzien }, accept: 'application/json' });
+  assert.equal(odp.status, 200, odp.body);
+  assert.deepEqual(JSON.parse(odp.body), { ok: true, ile: koszty.length, data: dzien });
+  assert.deepEqual(plany, koszty.map((f) => [f.ksef, dzien]));
   assert.match((await zadanie('get')).body, /class="pz zapl"/);
+  // bez zaznaczenia / z datą z przeszłości – nic
+  assert.equal((await zadanie('post', { body: { akcja: 'zaplanuj-wiele', data: dzien }, accept: 'application/json' })).status, 400);
+  assert.equal((await zadanie('post', { body: { akcja: 'zaplanuj-wiele', ksef: koszty[0].ksef, data: '2000-01-01' }, accept: 'application/json' })).status, 400);
+  assert.equal(plany.length, koszty.length);
   zamknij();
 });
 
 test('plik przelewów: bez rachunku w sejfie przycisk jest nieaktywny, a serwer odmawia', async () => {
   const { koszty, zadanie, zamknij } = strona({ rachunek: '' });
   const html = (await zadanie('get')).body;
-  assert.match(html, /<button type="button" class="pp-gen" disabled aria-disabled="true"[^>]*>🏦 Wygeneruj plik przelewów<\/button>/);
+  assert.match(html, /<button type="button" class="pp-gen" disabled aria-disabled="true"[^>]*>🏦 Przelewy – wygeneruj plik<\/button>/);
   assert.match(html, /<a class="pp-rb" href="[^"]*s=konto[^"]*">＋ Dodaj rachunek do przelewów<\/a>/);
   assert.doesNotMatch(html, /<details class="pp-okno">/);
   const odp = await zadanie('post', { body: { akcja: 'plik-przelewow', ksef: koszty[0].ksef, data: F.dzisWarszawa() }, accept: 'application/json' });
@@ -242,7 +257,7 @@ test('plik przelewów: bez rachunku w sejfie przycisk jest nieaktywny, a serwer 
 test('strona: kolejność – firma, miesiąc i kafle (zysk), tabele, na dole karty przelewów; przycisk „Kopiuj tytuł + nr KSeF”', () => {
   const { s } = strona();
   const html = stronaFaktur(s, { rachunek: MOJE });
-  const poz = ['<header>', '<div class="mies">', '<div class="kafle">', '<h2 id="t-przychody">', '<h2 id="t-koszty">', '<h2 id="przelewy">'].map((x) => html.indexOf(x));
+  const poz = ['<header>', '<div class="mies">', '<div class="kafle">', '<h2 id="t-przychody">', '<h2 id="t-koszty">', '<div id="przelewy">', '<form id="pp"'].map((x) => html.indexOf(x));
   assert.ok(poz.every((p, i) => p > 0 && (i === 0 || p > poz[i - 1])), poz.join());
   assert.match(html, /<br><button type="button" class="kp kpd" data-c="HM\/77\/2026 KSeF [^"]+"[^>]*>📋 Kopiuj tytuł \+ nr KSeF<\/button>/);
 });

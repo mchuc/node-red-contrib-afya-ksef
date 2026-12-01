@@ -1,3 +1,18 @@
+1.4.1 (2026-12-01):
+- Transfer file: generating the file no longer changes the invoices – after the download the page asks "Oznaczyć te
+  faktury jako zaplanowane do zapłaty na …?" (Tak / Nie teraz); "Tak" gives them a transfer plan for that day
+- Invoice notes in the transfer card folded to 2 lines with "… więcej" – the whole text after a click
+- Costs shown either as tiles (transfer cards, default) or as a list (table) – "▦ Kafelki / ☰ Lista" switch at the
+  Koszty heading, remembered in a cookie; no more table + cards of the same invoices
+- Clear buttons: "Oznacz jako zapłaconą" / "Odznacz jako zapłaconą" in the list and in the cards; "＋ Do paczki
+  przelewów" in every list row and in the corner of every card; "🏦 Zaznacz do paczki przelewów" at the section
+  headings selects the whole section
+- The transfers bar ("Zaznaczono N faktur · … zł", "🏦 Przelewy – wygeneruj plik") appears only when at least one
+  invoice is selected and stays at the bottom of the screen
+- "Ukryj zaplanowane" filter at the Koszty heading – hides invoices with a planned transfer (and unselects them),
+  remembered in the browser
+- List: the due-date state as a badge like in the cards (🗓 przelew …, po terminie, zapłać dziś, jutro, ✓ zapłacona)
+
 1.4.0 (2026-12-01):
 - Vault is the only way: the KSeF token / certificate is never kept in the node settings (editor fields removed), the
   web page is always on – the vault is created and opened there; while the vault is locked ticking and planning on the
