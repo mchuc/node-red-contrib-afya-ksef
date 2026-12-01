@@ -1,4 +1,20 @@
 1.2.2 (2026-12-01):
+- Vault (recommended): the KSeF token or certificate + key is entered on the web page, not in Node-RED, and encrypted
+  with a vault password (scrypt + AES-256-GCM, file 0600) that is stored nowhere; after every Node-RED restart the
+  vault is locked – the node does not ask KSeF and gives an SMS text in payload.tekstSejf (once or at every check)
+  until the password is entered on the page (which also logs in); lock, change password, delete on the page;
+  a deploy does not lock the vault; editor fields for token / certificate are cleared in vault mode
+- KSeF certificate with a key generated in the vault: EC P-256 key + PKCS#10 CSR (/certificates/enrollments),
+  login with the certificate in the vault or with the request document signed with Profil Zaufany / a qualified
+  signature; optional revocation of the old certificate; with a token in the vault login stays with the token
+- Vault page: status and "Zamknij sejf teraz" on top, the options folded – change password, replace the token or
+  certificate (new: same vault password, a certificate with a key generated in the vault is kept with a new token),
+  KSeF certificate (two folded ways), delete; after sending, the same section opens with the result
+- Example flows: vault on, third branch "vault locked?" → SMS
+- Paid cards stay readable: green border and a "✓ zapłacona" badge instead of greying out
+- Planned transfers: "Zaplanuj przelew na [date]" in an unpaid cost card – blue border, "🗓 przelew DD.MM" badge
+  (orange "· po terminie" after the due date); the day after the date the invoice counts as paid
+  ("✓ zapłacona · przelew DD.MM"); change / remove the plan in the card; payload koszty[].zaplanowana
 - Unpaid costs from earlier months carry over to the current month until ticked as paid – like unreceived revenue:
   at the top of the page ("Niezapłacone z poprzednich miesięcy"), among the transfer cards with a "z listopada 2026"
   badge (so they can be paid from the current month) and in the tiles as a separate "z poprzednich miesięcy" line

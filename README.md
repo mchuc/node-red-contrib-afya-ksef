@@ -56,6 +56,51 @@ the refresh token, so a full login happens only about once a week.
 A `.p12` / `.pfx` file has to be split first:
 `openssl pkcs12 -in cert.p12 -clcerts -nokeys -out cert.crt` and `openssl pkcs12 -in cert.p12 -nocerts -out cert.key`.
 
+### Vault – recommended setup (all configured on the web page)
+
+**Recommended: a KSeF token** with only the *przeglądanie faktur* permission (`InvoiceRead`), kept in the **vault**.
+Such a token cannot issue invoices, and tokens stay in KSeF after 2026 as well.
+
+1. In *Aplikacja Podatnika KSeF* → *Tokeny* generate a token with **only** *przeglądanie faktur*.
+2. In the node: tick **Keep the token / certificate in a vault**, enter the company NIP, tick **Show a web page** and
+   set a page password (or token). Deploy. Nothing secret is typed into Node-RED.
+3. Open the page (e.g. `http://<node-red>:1880/afya/ksef`), log in, **Create the vault**: paste the token (or upload
+   `.crt` + `.key`), choose a vault password (10+ characters) twice – keep it in a password manager.
+4. Done – the node checks KSeF right away. The vault password is stored nowhere.
+
+**After every restart** of Node-RED or the machine the vault is locked: the node does not ask KSeF at all and puts a
+text in `msg.payload.tekstSejf` – **once** after the restart, or at every check until the password is entered
+(setting *Vault locked*). Send it as SMS (third branch in the example flow). Opening the page asks only for the
+**vault password**; it unlocks the vault, logs you in to the page and runs a KSeF check. A flow *deploy* does not
+lock the vault (it is not a restart); deleting the node does.
+
+**🔓 Sejf** on the page: the status and *Lock now* are on top, everything else is folded – open only the section you
+need: **change the vault password**, **replace the token or certificate** (e.g. a new token after revoking the old one –
+same vault password), **KSeF certificate with a key generated in the vault**, **delete the vault**. Each one needs the
+vault password; after sending, the page opens the same section with the result.
+
+How it works: the vault is `~/.node-red/afya-ksef/<node-id>-sejf.json` (mode 0600) with only ciphertext:
+key from the password by scrypt (N=2¹⁵, r=8, p=1, 16-byte salt), AES-256-GCM. In plain text there is only
+what is inside (token / certificate subject and expiry). The open vault lives in Node-RED memory only.
+
+**What it protects and what not.** The vault protects data at rest: a stolen disk, backups, `flows_cred.json`,
+a git repository. It does **not** protect against someone who can use the Node-RED editor – a function node can
+read the process memory – so secure the editor (`adminAuth`) and keep the page behind a password, ideally HTTPS.
+
+#### Certificate with a key generated in the vault (optional)
+
+If you prefer a certificate: on **🔓 Sejf** → *Certyfikat KSeF z kluczem z sejfu* the node generates an EC P-256
+private key **in the vault**, sends KSeF only the certificate request (PKCS#10 CSR, `/certificates/enrollments`)
+and stores the issued certificate next to the key. The key never leaves the vault – there is no `.key` file
+anyone could copy. KSeF accepts the request only after logging in **with a signature** (XAdES), not with a token:
+
+* with the certificate already in the vault (and revoke the old one – its `.key` file may have been copied), or
+* download the request document (`AuthTokenRequest.xml`, valid 10 minutes), sign it with **Profil Zaufany**
+  on gov.pl or a qualified signature, upload it. The certificate is issued to the person who signed.
+
+With a token in the vault, login stays with the token (recommended); the certificate is kept as a spare unless you
+choose otherwise.
+
 ### Configuration
 
 | Field | Description |
@@ -102,7 +147,11 @@ With *Show a web page* the node serves `http://<node-red>:1880/afya/ksef` (under
   (separate file, survives restarts), click again to undo; invoices marked as paid in their XML are ticked for good.
   Paid costs and received revenue fold under a **Zapłacone / Otrzymane** bar in the tables and under a
   **Pokaż zapłacone** button in the transfer list – only what is still open stays in view; the *Data wyst.* and
-  *Termin* headers sort,
+  *Termin* headers sort. A paid card stays fully readable – **green border and a ✓ zapłacona badge**,
+* **planned transfers**: every unpaid cost card has *Zaplanuj przelew na [date]* – the card gets a **blue border** and
+  a *🗓 przelew 20.12* badge (orange *· po terminie* when the date is after the due date); the day after that date the
+  invoice counts as **paid** (*✓ zapłacona · przelew 20.12*). *Zmień* / *Usuń plan* in the card; the plan is saved with
+  the ticks and is in `koszty[].zaplanowana`,
 * **open invoices from earlier months carry over**: unreceived revenue and **unpaid costs** stay at the very top
   (*Nieotrzymane / Niezapłacone z poprzednich miesięcy*) until you tick them; unpaid costs also stay among the transfer
   cards (with a *z listopada 2026* badge) and the tiles show them in a separate *z poprzednich miesięcy* line,
@@ -148,9 +197,11 @@ Put the page behind HTTPS / VPN when it is reachable from the internet – it sh
 | `firma`, `nip`, `miesiac`, `srodowisko`, `kwoty`, `typDaty` | context of the check |
 | `pierwszyOdczyt` | `true` on the very first check – invoices are only remembered |
 | `zapytan`, `pobranoFaktur` | KSeF queries made, invoice XML files downloaded |
-| `koszty[].zaplacona`, `oznaczonaZaplacona` | paid (from the XML or ticked on the page) and when it was ticked |
+| `koszty[].zaplacona`, `oznaczonaZaplacona` | paid (from the XML, ticked on the page or the day after a planned transfer) and when it was ticked |
+| `koszty[].zaplanowana` | date of a transfer planned on the page (`YYYY-MM-DD`) |
 | `koszty[].platnosc.uwagi`, `kwotyWUwagach` | notes from the invoice and the amounts mentioned in payment notes |
 | `certyfikat` | with certificate login: subject, validity, fingerprint |
+| `sejf`, `tekstSejf` | with the vault: `otwarty` / `zamkniety` / `brak`; while locked `ok: false`, no KSeF query, `tekstSejf` = SMS text (once or at every check) |
 
 ### SMS test
 
@@ -203,6 +254,50 @@ i restart kontenera. Węzeł **ksef invoices** jest w grupie **AFYA**.
 
 Token, certyfikat, klucz i hasła są zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.
 
+### Sejf – zalecana konfiguracja (wszystko przez stronę WWW)
+
+**Zalecane: token KSeF** tylko z uprawnieniem *przeglądanie faktur*, trzymany w **sejfie**. Taki token nie
+wystawi faktury, a tokeny zostają w KSeF także po 2026 r.
+
+1. W *Aplikacji Podatnika KSeF* → *Tokeny* wygeneruj token **tylko** z *przeglądaniem faktur*.
+2. W węźle zaznacz **Token / certyfikat w sejfie**, wpisz NIP firmy, zaznacz **stronę WWW** i ustaw hasło strony
+   (albo token). Wdróż (Deploy). Do Node-RED nie wpisujesz nic tajnego.
+3. Otwórz stronę (np. `http://<node-red>:1880/afya/ksef`), zaloguj się, **Utwórz sejf**: wklej token (albo wgraj
+   `.crt` + `.key`), dwa razy podaj hasło do sejfu (min. 10 znaków) – zapisz je w menedżerze haseł.
+4. Gotowe – węzeł od razu sprawdza KSeF. Hasła do sejfu nie zapisujemy nigdzie.
+
+**Po każdym restarcie** Node-RED albo komputera sejf jest zamknięty: węzeł w ogóle nie pyta KSeF, a w
+`msg.payload.tekstSejf` daje tekst do wysłania – **raz** po restarcie albo przy każdym sprawdzeniu, aż do podania
+hasła (ustawienie *Sejf zamknięty*). Wyślij go SMS-em (trzecia gałąź w przykładowym przepływie). Strona pyta wtedy
+tylko o **hasło do sejfu** – otwiera sejf, loguje na stronę i od razu sprawdza KSeF. Wdrożenie przepływu (deploy)
+nie zamyka sejfu (to nie restart); usunięcie węzła – tak.
+
+**🔓 Sejf** na stronie: na wierzchu stan sejfu i *Zamknij sejf teraz*, reszta zwinięta – rozwijasz tylko to, czego
+potrzebujesz: **zmień hasło do sejfu**, **wymień token albo certyfikat** (np. nowy token po unieważnieniu starego –
+hasło do sejfu zostaje), **certyfikat KSeF z kluczem wygenerowanym w sejfie**, **usuń sejf**. Każda opcja wymaga hasła
+do sejfu; po wysłaniu strona rozwija tę samą sekcję z wynikiem.
+
+Jak to działa: sejf to plik `~/.node-red/afya-ksef/<id-węzła>-sejf.json` (prawa 0600) z samym szyfrogramem:
+klucz z hasła przez scrypt (N=2¹⁵, r=8, p=1, sól 16 B), AES-256-GCM. Jawnie jest tylko to, co w środku (token /
+podmiot i ważność certyfikatu). Otwarty sejf jest tylko w pamięci Node-RED.
+
+**Przed czym chroni, a przed czym nie.** Sejf chroni dane w spoczynku: skradziony dysk, kopie zapasowe,
+`flows_cred.json`, repozytorium. **Nie** chroni przed kimś, kto ma dostęp do edytora Node-RED – węzeł funkcji
+przeczyta pamięć procesu – więc zabezpiecz edytor (`adminAuth`), a stronę trzymaj za hasłem, najlepiej po HTTPS.
+
+#### Certyfikat z kluczem wygenerowanym w sejfie (opcjonalnie)
+
+Jeśli wolisz certyfikat: **🔓 Sejf** → *Certyfikat KSeF z kluczem z sejfu* – węzeł generuje klucz prywatny EC P-256
+**w sejfie**, do KSeF wysyła tylko wniosek (CSR PKCS#10, `/certificates/enrollments`), a wydany certyfikat zapisuje
+obok klucza. Klucz nigdy nie opuszcza sejfu – nie ma pliku `.key`, który ktoś mógłby skopiować. KSeF przyjmuje
+wniosek tylko po logowaniu **podpisem** (XAdES), nie tokenem:
+
+* certyfikatem, który już jest w sejfie (i unieważnij stary – jego plik `.key` mógł zostać skopiowany), albo
+* pobierz dokument do podpisu (`AuthTokenRequest.xml`, ważny 10 minut), podpisz go **Profilem Zaufanym** na gov.pl
+  albo podpisem kwalifikowanym i wgraj. Certyfikat dostaje osoba, która podpisała.
+
+Gdy w sejfie jest token, logowanie zostaje tokenem (zalecane), a certyfikat jest w zapasie – chyba że wybierzesz inaczej.
+
 ### Konfiguracja
 
 * **Kwoty**: netto, brutto albo oba (netto, VAT, brutto) – w tabelach, sumach i `%kwota%`.
@@ -234,9 +329,12 @@ wystawienia albo terminie płatności** (też klikając nagłówki „Data wyst.
 w Node-RED) i pod nimi
 **Do przelewu**: odbiorca, **konto**, **kwota**, **tytuł**, **numer KSeF** (także „tytuł + nr KSeF”) – wszystko z przyciskiem
 *kopiuj*; karty po 2 w rzędzie z dużym terminem płatności i znaczkiem (czerwone **PO TERMINIE · N dni**, „zapłać dziś”,
-„jutro”, „za N dni”); odhaczenie działa w miejscu – karta szarzeje, strona się nie przeładowuje; zapłacone zjeżdżają pod
-kreskę przy następnym otwarciu; termin (po terminie na
-czerwono), zapłacone wyszarzone, split payment z kwotą VAT, konto faktora. Kliknięcie kwoty w tabeli kopiuje ją jako
+„jutro”, „za N dni”); odhaczenie działa w miejscu – karta dostaje **zieloną ramkę i znaczek ✓ zapłacona** i zostaje
+czytelna, strona się nie przeładowuje; zapłacone zjeżdżają pod kreskę przy następnym otwarciu; termin (po terminie na
+czerwono), split payment z kwotą VAT, konto faktora. **Plan przelewu**: w karcie niezapłaconego kosztu *Zaplanuj przelew
+na [dzień]* – karta dostaje **niebieską ramkę** i znaczek „🗓 przelew 20.12” (pomarańczowy „· po terminie”, gdy dzień
+przelewu jest po terminie płatności), a **następnego dnia po dniu przelewu faktura jest zapłacona** („✓ zapłacona ·
+przelew 20.12”); *Zmień* / *Usuń plan* w karcie, plan w `koszty[].zaplanowana`. Kliknięcie kwoty w tabeli kopiuje ją jako
 `1518.44`. Kopiowanie działa też przez zwykłe `http://` w sieci lokalnej. Strzałki – poprzednie miesiące (do 13).
 Zapłacone koszty i otrzymane przychody chowają się pod paskiem **Zapłacone / Otrzymane** (w tabelach) i pod przyciskiem
 **Pokaż zapłacone** (w przelewach) – na wierzchu zostaje tylko to, co otwarte. **Otwarte faktury z poprzednich

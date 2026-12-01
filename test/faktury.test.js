@@ -89,3 +89,17 @@ test('pieniądze miesiąca: otrzymano / czekamy, wydano / do wydania, zysk opera
   assert.deepEqual(r.zyskOczekiwany, { netto: 1100, vat: 253, brutto: 1353 });
   assert.equal(F.czyZaplacona(k1, {}), false);
 });
+
+test('plan przelewu: do dnia przelewu włącznie – niezapłacona, następnego dnia – zapłacona; dzień wg Warszawy', () => {
+  const w = { plan: '2026-12-05', czas: '2026-12-01T08:00:00.000Z' };
+  assert.deepEqual(F.wpisZaplaty(w, '2026-12-04'), { zaplacona: false, plan: '2026-12-05', czas: w.czas, zPlanu: false });
+  assert.equal(F.wpisZaplaty(w, '2026-12-05').zaplacona, false);
+  assert.deepEqual(F.wpisZaplaty(w, '2026-12-06'), { zaplacona: true, plan: '2026-12-05', czas: '2026-12-05', zPlanu: true });
+  assert.deepEqual(F.wpisZaplaty({ czas: 'x' }, '2026-12-06'), { zaplacona: true, plan: '', czas: 'x', zPlanu: false });
+  assert.equal(F.wpisZaplaty(undefined).zaplacona, false);
+  const k = { ksef: 'K9', rodzaj: 'koszt', platnosc: null };
+  assert.equal(F.czyZaplacona(k, { K9: w }, '2026-12-05'), false);
+  assert.equal(F.czyZaplacona(k, { K9: w }, '2026-12-06'), true);
+  assert.equal(F.dzisWarszawa(new Date('2026-11-30T23:30:00Z')), '2026-12-01'); // po północy w Polsce
+  assert.equal(F.dzisWarszawa(new Date('2026-07-31T21:59:00Z')), '2026-07-31');
+});

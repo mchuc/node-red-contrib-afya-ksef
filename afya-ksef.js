@@ -11,6 +11,10 @@ const { opisCertyfikatu } = require('./lib/xades');
 const { czytajPlatnosc } = require('./lib/platnosc');
 const F = require('./lib/faktury');
 const { zarejestrujStrone, normalizujSciezke } = require('./lib/strona');
+const { utworzSejf } = require('./lib/sejf');
+const { wystawCertyfikat, numerSeryjny } = require('./lib/certyfikat');
+
+const WAZNOSC_PODPISU_MS = 10 * 60 * 1000; // challenge KSeF żyje 10 minut
 
 const MIESIECY_HISTORII = 13; // tyle miesięcy dziennika trzymamy w pliku stanu (i na stronie)
 const MAKS_XML = 12; // tyle faktur kosztowych (XML → konto do przelewu) pobieramy przy jednym sprawdzeniu
@@ -65,6 +69,11 @@ module.exports = function (RED) {
     // XML faktur – cache na 30 dni (podgląd / PDF / pobieranie bez pytania KSeF)
     const katalogXml = path.join(katalog, `${node.id}-xml`);
     const plikXml = (ksef) => path.join(katalogXml, `${ksef}.xml`);
+    // Sejf: token / certyfikat zaszyfrowany hasłem, które podaje się na stronie po każdym restarcie Node-RED
+    const wSejfie = !!config.sejf;
+    const sejf = wSejfie ? utworzSejf(path.join(katalog, `${node.id}-sejf.json`)) : null;
+    const przypominajZawsze = config.przypomnienieSejfu === 'zawsze';
+    let przypomniano = false; // SMS o zamkniętym sejfie – raz po starcie (albo przy każdym sprawdzeniu)
     const zakres = config.scope === 'flow' ? 'flow' : 'global';
     const { key: zmienna, store: magazyn } = RED.util.parseContextStore(String(config.variableName || '').trim());
     let trwa = false;
@@ -83,7 +92,8 @@ module.exports = function (RED) {
       przelewy,
       trybPrzelewu,
       separator,
-      metoda,
+      metoda: wSejfie ? ((sejf.opis() || {}).metoda || metoda) : metoda,
+      sejf: wSejfie,
       czas: zapisany.nip === nip ? zapisany.aktualizacja || null : null,
       blad: null,
       czasBledu: null,
@@ -127,11 +137,21 @@ module.exports = function (RED) {
       zapiszXml(ksef, xml);
       return { xml, zCache: false };
     }
-    /** Zaznaczenie / odznaczenie „zapłacona” ze strony. */
-    function oznaczZaplacona(ksef, zaplacona) {
+    /**
+     * Ze strony: zaznaczenie / odznaczenie „zapłacona”, albo przelew zaplanowany na dzień (plan: 'YYYY-MM-DD';
+     * plan: '' usuwa plan). Zaplanowana faktura po tym dniu liczy się jako zapłacona.
+     */
+    function oznaczZaplacona(ksef, zaplacona, plan) {
       if (!NUMER_KSEF.test(String(ksef))) throw new Error('nieprawidłowy numer KSeF');
       const z = { ...ostatni.zaplacone };
-      if (zaplacona) z[ksef] = { czas: new Date().toISOString() };
+      if (plan !== undefined) {
+        if (plan === '') {
+          if (z[ksef] && z[ksef].plan) delete z[ksef];
+        } else {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(plan) || Number.isNaN(Date.parse(plan))) throw new Error('nieprawidłowa data przelewu');
+          z[ksef] = { plan, czas: new Date().toISOString() };
+        }
+      } else if (zaplacona) z[ksef] = { czas: new Date().toISOString() };
       else delete z[ksef];
       zapiszStan(plikZaplaconych, z);
       ostatni.zaplacone = z;
@@ -154,6 +174,9 @@ module.exports = function (RED) {
           stan: () => ostatni,
           xml: xmlFaktury,
           oznacz: oznaczZaplacona,
+          sejf,
+          naSejf: zmianaSejfu,
+          certyfikat: wSejfie ? { dokumentDoPodpisu, wystaw: wystawCertyfikatWSejfie } : null,
         });
         if (poprawnyNip(nip)) node.status({ fill: 'grey', shape: 'ring', text: `page ${sciezka}` });
         if (!hasloStrony && !tokenStrony) node.warn(`Page ${sciezka} is off until a page password or token is set`);
@@ -163,26 +186,151 @@ module.exports = function (RED) {
       }
     }
 
+    /** Stan sejfu w statusie węzła. */
+    function statusSejfu() {
+      const st = sejf.stan();
+      if (st === 'otwarty') return node.status({ fill: 'green', shape: 'ring', text: 'vault open' });
+      node.status({
+        fill: 'yellow',
+        shape: 'ring',
+        text: st === 'brak' ? 'vault: create it on the web page' : '🔒 vault locked – enter the password on the web page',
+      });
+    }
+    if (wSejfie) {
+      if (!config.strona) node.status({ fill: 'red', shape: 'ring', text: 'vault needs the web page (Show a web page)' });
+      else if (poprawnyNip(nip)) statusSejfu();
+    }
+
+    /** Sejf otwarty / zamknięty / usunięty na stronie. */
+    function zmianaSejfu(co) {
+      klient = null; // nowe dane logowania (albo żadnych) – pełne logowanie przy następnym sprawdzeniu
+      przypomniano = false;
+      ostatni.metoda = (sejf.opis() || {}).metoda || metoda;
+      statusSejfu();
+      if (co === 'otwarty') setImmediate(() => node.receive({ topic: 'sejf', sejf: 'otwarty' })); // od razu sprawdź KSeF
+    }
+
     node.on('close', (removed, done) => {
       if (zamknijStrone) zamknijStrone();
+      // usunięty węzeł zapomina otwarty sejf; zwykły deploy go nie zamyka (to nie restart maszyny)
+      if (removed && sejf) sejf.zamknij();
       done();
     });
 
+    // ---------------------------------------------------------------- certyfikat KSeF z kluczem z sejfu
+    let doPodpisu = null; // { klient, xml, czas } – AuthTokenRequest do podpisania poza Node-RED
+
+    /** AuthTokenRequest (ważny 10 minut) do podpisania Profilem Zaufanym albo podpisem kwalifikowanym. */
+    async function dokumentDoPodpisu() {
+      if (!poprawnyNip(nip)) throw new Error('Ustaw NIP firmy w konfiguracji węzła');
+      const k = new KlientKsef({ srodowisko, nip, metoda: 'podpis' });
+      const { xml, czas } = await k.dokumentDoPodpisu(config.identyfikator || 'certificateSubject');
+      doPodpisu = { klient: k, xml, czas };
+      return { xml, wazneDo: new Date(czas + WAZNOSC_PODPISU_MS).toISOString() };
+    }
+
+    /**
+     * Nowy certyfikat KSeF z kluczem wygenerowanym w sejfie.
+     * zrodlo: 'sejf' – logowanie certyfikatem z sejfu, 'podpis' – dokument podpisany poza Node-RED.
+     */
+    async function wystawCertyfikatWSejfie({ zrodlo, xmlPodpisany = '', haslo = '', uniewaznijStary = false, logujCertyfikatem = false }) {
+      const stare = await sejf.weryfikuj(haslo); // złe hasło – zanim zapytamy KSeF
+      let k;
+      if (zrodlo === 'sejf') {
+        if (!stare.cert) throw new Error('W sejfie nie ma certyfikatu – użyj dokumentu podpisanego Profilem Zaufanym albo podpisem kwalifikowanym');
+        k = new KlientKsef({ srodowisko, nip, metoda: 'cert', cert: stare.cert, klucz: stare.klucz, hasloKlucza: stare.hasloKlucza, identyfikator: config.identyfikator });
+      } else {
+        if (!doPodpisu || Date.now() - doPodpisu.czas > WAZNOSC_PODPISU_MS) {
+          throw new Error('Dokument do podpisu wygasł (10 minut) albo go nie pobrano – pobierz nowy i podpisz jeszcze raz');
+        }
+        k = doPodpisu.klient;
+        doPodpisu = null; // jednorazowy
+        await k.zalogujPodpisanym(xmlPodpisany);
+      }
+      if (typeof node.log === 'function') node.log('KSeF: certificate request with a key generated in the vault');
+      const nowy = await wystawCertyfikat(k);
+      // logowanie zostaje tokenem (zalecane), chyba że w sejfie był tylko certyfikat albo wybrano certyfikat
+      const dane = {
+        metoda: stare.token && stare.metoda === 'token' && !logujCertyfikatem ? 'token' : 'cert',
+        cert: nowy.cert,
+        klucz: nowy.klucz,
+        kluczZSejfu: true,
+      };
+      if (stare.token) dane.token = stare.token;
+      await sejf.zastap(haslo, dane);
+      const wynik = { numerSeryjny: nowy.numerSeryjny, waznyDo: nowy.waznyDo, podmiot: nowy.podmiot, metoda: dane.metoda, uniewazniony: '' };
+      // stary certyfikat (np. pobrany kiedyś plik .key) – unieważniamy, jeśli to był certyfikat KSeF
+      const staryNumer = stare.cert ? numerSeryjny(stare.cert) : '';
+      if (uniewaznijStary && staryNumer && staryNumer !== nowy.numerSeryjny) {
+        try {
+          await k.uniewaznijCertyfikat(staryNumer, 'Superseded');
+          wynik.uniewazniony = staryNumer;
+        } catch (err) {
+          wynik.ostrzezenie = `Nie udało się unieważnić starego certyfikatu ${staryNumer}: ${err.message}`;
+          node.warn(wynik.ostrzezenie);
+        }
+      }
+      zmianaSejfu('otwarty'); // nowe dane logowania + sprawdzenie KSeF od razu
+      return wynik;
+    }
+
+    /** Dane logowania: z sejfu (gdy otwarty) albo z ustawień węzła. */
+    let daneZUstawien = null;
+    function daneLogowania() {
+      if (!wSejfie) {
+        if (!daneZUstawien) {
+          const c = node.credentials || {};
+          daneZUstawien = { metoda, token: c.token, cert: c.cert, klucz: c.klucz, hasloKlucza: c.hasloKlucza };
+        }
+        return daneZUstawien;
+      }
+      const d = sejf.dane();
+      if (!d) throw Object.assign(new Error('sejf zamknięty'), { sejf: true });
+      return d;
+    }
+
     /** Klient KSeF tworzony raz (token dostępu i refresh token żyją między sprawdzeniami). */
+    let klientDla = null;
     function dajKlienta() {
-      if (klient) return klient;
-      const c = node.credentials || {};
+      const d = daneLogowania();
+      if (klient && klientDla === d) return klient;
+      klientDla = d;
+      ostatni.metoda = d.metoda || metoda;
       klient = new KlientKsef({
         srodowisko,
         nip,
-        metoda,
-        token: c.token,
-        cert: c.cert,
-        klucz: c.klucz,
-        hasloKlucza: c.hasloKlucza,
+        metoda: d.metoda === 'cert' ? 'cert' : 'token',
+        token: d.token,
+        cert: d.cert,
+        klucz: d.klucz,
+        hasloKlucza: d.hasloKlucza,
         identyfikator: config.identyfikator,
       });
       return klient;
+    }
+
+    /** Sejf zamknięty (albo jeszcze nie utworzony): bez KSeF, tylko informacja na wyjściu (SMS raz albo za każdym razem). */
+    function wiadomoscZamknietegoSejfu(msg, czas) {
+      const st = sejf.stan();
+      const adres = `/${normalizujSciezke(config.sciezka || 'afya/ksef') || 'afya/ksef'}`.replace(/^\/+/, '/');
+      const tekst =
+        st === 'brak'
+          ? `KSeF: sejf nie jest utworzony – otwórz stronę ${adres} i zapisz w nim token albo certyfikat.`
+          : `KSeF: sejf zamknięty po restarcie Node-RED – faktury nie są sprawdzane. Otwórz stronę ${adres} i podaj hasło do sejfu.`;
+      const wyslijSms = przypominajZawsze || !przypomniano;
+      przypomniano = true;
+      msg.payload = {
+        ok: false,
+        czas,
+        nip,
+        sejf: st === 'brak' ? 'brak' : 'zamkniety',
+        blad: st === 'brak' ? 'sejf nie jest utworzony' : 'sejf zamknięty – podaj hasło na stronie',
+        tekst: '',
+        tekstPrzychody: '',
+        tekstKoszty: '',
+        tekstSejf: wyslijSms ? tekst : '',
+      };
+      statusSejfu();
     }
 
     node.on('input', async (msg, send, done) => {
@@ -192,6 +340,20 @@ module.exports = function (RED) {
       }
       trwa = true;
       const czas = new Date().toISOString();
+
+      if (wSejfie && sejf.stan() !== 'otwarty') {
+        wiadomoscZamknietegoSejfu(msg, czas);
+        trwa = false;
+        if (zmienna) {
+          try {
+            node.context()[zakres].set(zmienna, RED.util.cloneMessage(msg.payload), magazyn);
+          } catch (err) {
+            node.warn(`Cannot store ${zakres}.${zmienna}: ${err.message}`);
+          }
+        }
+        send(msg);
+        return done();
+      }
 
       try {
         if (Date.now() < blokadaDo) {
@@ -273,8 +435,10 @@ module.exports = function (RED) {
         wszystkie.forEach((f) => {
           const p = platnosci[f.ksef];
           if (p && (przelewy || f.rodzaj === 'przychod')) f.platnosc = p.blad ? { blad: p.blad } : p;
-          f.zaplacona = !!(zaplacone[f.ksef] || (f.platnosc && f.platnosc.zaplacono));
-          if (zaplacone[f.ksef]) f.oznaczonaZaplacona = zaplacone[f.ksef].czas;
+          f.zaplacona = F.czyZaplacona(f, zaplacone);
+          const wpis = F.wpisZaplaty(zaplacone[f.ksef]);
+          if (zaplacone[f.ksef] && !zaplacone[f.ksef].plan) f.oznaczonaZaplacona = zaplacone[f.ksef].czas;
+          if (wpis.plan) f.zaplanowana = wpis.plan; // przelew zaplanowany na ten dzień
         });
         sprzatnijXml();
 
@@ -337,7 +501,8 @@ module.exports = function (RED) {
           zapytan,
           pobranoFaktur,
         };
-        if (metoda === 'cert' && k.cert) msg.payload.certyfikat = opisCertyfikatu(k.cert);
+        if (ostatni.metoda === 'cert' && k.cert) msg.payload.certyfikat = opisCertyfikatu(k.cert);
+        if (wSejfie) msg.payload.sejf = 'otwarty';
 
         const godz = godzina(Date.now());
         node.status(
@@ -346,6 +511,13 @@ module.exports = function (RED) {
             : { fill: 'green', shape: 'dot', text: `ok, nothing new · ${godz}` },
         );
       } catch (err) {
+        if (err.sejf) {
+          // sejf zamknięty w trakcie sprawdzenia
+          wiadomoscZamknietegoSejfu(msg, czas);
+          trwa = false;
+          send(msg);
+          return done();
+        }
         if (err.status === 429) blokadaDo = Date.now() + Math.max(err.ponowZa || 0, 60) * 1000;
         if (err.status === 401 || err.status === 403) klient = null; // następnym razem pełne logowanie
         const opis = err.status === 429 ? `${err.message} (następna próba po ${godzina(blokadaDo)})` : err.message;

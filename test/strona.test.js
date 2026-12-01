@@ -352,6 +352,65 @@ test('znaczek terminu: po terminie / dziś / jutro / za N dni / bez terminu / za
   assert.deepEqual(znaczekTerminu(f(''), nie, '2026-11-30').tekst, 'bez terminu');
   assert.deepEqual(znaczekTerminu(f('2026-11-01'), { zaplacona: true }, '2026-11-30').tekst, '✓ zapłacona');
   assert.deepEqual(znaczekTerminu({ ...f('2026-11-01'), rodzaj: 'przychod' }, { zaplacona: true }, '2026-11-30').tekst, '✓ otrzymana');
+  // plan przelewu
+  assert.deepEqual(znaczekTerminu(f('2026-12-10'), { zaplacona: false, plan: '2026-12-05' }, '2026-11-30'), { klasa: 'bc-plan', tekst: '🗓 przelew 05.12', tlo: ' plan' });
+  assert.deepEqual(znaczekTerminu(f('2026-11-30'), { zaplacona: false, plan: '2026-11-30' }, '2026-11-30').tekst, '🗓 przelew dziś');
+  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: false, plan: '2026-12-03' }, '2026-11-30'), { klasa: 'bc-plan bc-plan-po', tekst: '🗓 przelew 03.12 · po terminie', tlo: ' plan' });
+  assert.deepEqual(znaczekTerminu(f('2026-12-01'), { zaplacona: true, zrodlo: 'plan', plan: '2026-11-28' }, '2026-11-30').tekst, '✓ zapłacona · przelew 28.11');
+});
+
+test('plan przelewu ze strony: formularz „Zaplanuj”, niebieska ramka do dnia przelewu, potem zielona z tickiem; „Usuń plan”', async () => {
+  const RED = { httpNode: serwer() };
+  const { biez, stan: s } = stan('netto');
+  const [hm] = s.miesiace[biez].koszty;
+  const wywolania = [];
+  const zamknij = zarejestrujStrone(RED, wezel(), {
+    sciezka: '/afya/ksef',
+    token: 'tok',
+    stan: () => s,
+    oznacz: (k, v, plan) => {
+      wywolania.push([k, v, plan]);
+      if (plan === undefined) s.zaplacone = v ? { [k]: { czas: new Date().toISOString() } } : {};
+      else if (plan === '') s.zaplacone = {};
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(plan)) throw new Error('nieprawidłowa data przelewu');
+      else s.zaplacone = { [k]: { plan, czas: new Date().toISOString() } };
+    },
+  });
+  const karta = (html) => (new RegExp(`<article class="pz[^"]*" id="p-${hm.ksef}">[\\s\\S]*?</article>`).exec(html) || [''])[0];
+  const strona = async () => (await zadanie(RED.httpNode, 'get', '/afya/ksef', { query: { token: 'tok', m: biez } })).body;
+
+  let k = karta(await strona());
+  assert.match(k, /^<article class="pz" /);
+  assert.match(k, /<form method="post" action="[^"]*" class="zpl"><span class="pl-i">🗓 Zaplanuj przelew na<\/span>[\s\S]*name="akcja" value="zaplanuj"[\s\S]*type="date" name="data"/);
+
+  // plan na jutro (wg Warszawy) – jeszcze niezapłacona, niebieska ramka i znaczek z datą
+  const jutro = new Date(Date.parse(`${F.dzisWarszawa()}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  let odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { query: { token: 'tok', m: biez }, body: { akcja: 'zaplanuj', ksef: hm.ksef, data: jutro } });
+  assert.equal(odp.status, 303);
+  assert.deepEqual(wywolania.at(-1), [hm.ksef, false, jutro]);
+  k = karta(await strona());
+  assert.match(k, /^<article class="pz zapl" /);
+  assert.ok(k.includes(`🗓 przelew ${jutro.slice(8, 10)}.${jutro.slice(5, 7)}`));
+  assert.match(k, /Przelew zaplanowany na <b>[\d.]+<\/b>[\s\S]*>Zmień<\/button><button type="submit" name="data" value="" formnovalidate class="pl-x"/);
+
+  // dzień przelewu minął → zapłacona: zielona ramka, tick, bez formularza planu
+  s.zaplacone = { [hm.ksef]: { plan: '2026-01-02', czas: 'x' } };
+  k = karta(await strona());
+  assert.match(k, /^<article class="pz zap" /);
+  assert.match(k, /✓ zapłacona · przelew 02\.01/);
+  assert.doesNotMatch(k, /class="zpl/);
+
+  // usuń plan; zła data → błąd bez zmian
+  s.zaplacone = { [hm.ksef]: { plan: jutro, czas: 'x' } };
+  odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { query: { token: 'tok' }, body: { akcja: 'zaplanuj', ksef: hm.ksef, data: '' } });
+  assert.equal(odp.status, 303);
+  assert.deepEqual(s.zaplacone, {});
+  odp = await zadanie(RED.httpNode, 'post', '/afya/ksef', { query: { token: 'tok' }, body: { akcja: 'zaplanuj', ksef: hm.ksef, data: 'jutro' } });
+  assert.equal(odp.status, 400);
+  assert.match(odp.body, /nieprawidłowa data przelewu/);
+  // bez dostępu – nic
+  assert.equal((await zadanie(RED.httpNode, 'post', '/afya/ksef', { body: { akcja: 'zaplanuj', ksef: hm.ksef, data: jutro } })).status, 403);
+  zamknij();
 });
 
 test('odhaczenie bez przeładowania: POST z Accept: application/json → fragmenty do podmiany (wiersz, karta, kafle, suma)', async () => {

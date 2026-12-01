@@ -349,5 +349,25 @@ test('węzeł: odhaczenie „zapłacona” ze strony – osobny plik, przetrwa s
   const po = uruchomWezel({ ...opcje, userDir });
   p = (await po.node.wyslij({})).payload;
   assert.equal(p.koszty.find((x) => x.ksef === koszt).zaplacona, true);
+
+  // plan przelewu: przyszły dzień – niezapłacona, zaplanowana; dzień, który minął – zapłacona
+  const postPo = po.RED.httpNode._router.stack.find((w) => w.route.methods.post).route.stack[0].handle;
+  const wyslijPost = (body) =>
+    new Promise((resolve) => {
+      const res = { kod: 200, naglowki: {}, status(k) { this.kod = k; return this; }, set(n) { Object.assign(this.naglowki, n); return this; }, send() { resolve(this); } };
+      postPo({ headers: {}, query: { token: 'tok' }, body, ip: '10.0.0.9', baseUrl: '', path: '/afya/ksef2' }, res);
+    });
+  assert.equal((await wyslijPost({ akcja: 'zaplanuj', ksef: koszt, data: '2099-01-15' })).kod, 303);
+  assert.equal(JSON.parse(fs.readFileSync(plik, 'utf8'))[koszt].plan, '2099-01-15');
+  p = (await po.node.wyslij({})).payload;
+  let fk = p.koszty.find((x) => x.ksef === koszt);
+  assert.equal(fk.zaplacona, false);
+  assert.equal(fk.zaplanowana, '2099-01-15');
+  assert.equal((await wyslijPost({ akcja: 'zaplanuj', ksef: koszt, data: '2026-01-02' })).kod, 303);
+  fk = (await po.node.wyslij({})).payload.koszty.find((x) => x.ksef === koszt);
+  assert.equal(fk.zaplacona, true, 'dzień przelewu minął');
+  assert.equal((await wyslijPost({ akcja: 'zaplanuj', ksef: koszt, data: '2026-02-30x' })).kod, 400);
+  assert.equal((await wyslijPost({ akcja: 'zaplanuj', ksef: koszt, data: '' })).kod, 303);
+  assert.equal(JSON.parse(fs.readFileSync(plik, 'utf8'))[koszt], undefined, 'plan usunięty');
   await new Promise((r) => po.node.handlers.close(true, r));
 });

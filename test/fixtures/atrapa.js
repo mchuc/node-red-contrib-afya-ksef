@@ -154,6 +154,12 @@ function atrapaKsef(o = {}) {
     xml: o.xml || {}, // ksef → XML faktury (domyślnie generowany z metadanych)
     pobraneXml: [],
     wymus429Xml: 0,
+    // certyfikaty KSeF (wnioski z CSR)
+    dostepXades: new Set(), // tokeny dostępu z logowania podpisem – tylko one mogą składać wnioski
+    daneWniosku: o.daneWniosku || { commonName: 'Jan Kowalski', countryName: 'PL', givenName: 'Jan', surname: 'Kowalski', serialNumber: 'TINPL-1111111111' },
+    wnioski: new Map(), // ref → { serial, der, nazwa, ile }
+    uniewaznione: [],
+    ca: null,
   };
 
   const odp = (status, cialo, naglowki = {}) =>
@@ -183,10 +189,10 @@ function atrapaKsef(o = {}) {
       st.challenge = { challenge: `20261130-CR-${crypto.randomBytes(5).toString('hex').toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}-AB`, timestamp: new Date(ts).toISOString(), timestampMs: ts, clientIp: '127.0.0.1' };
       return odp(200, st.challenge);
     }
-    const startOperacji = (blad) => {
+    const startOperacji = (blad, xades = false) => {
       const ref = `20261130-AU-${crypto.randomBytes(5).toString('hex').toUpperCase()}-${crypto.randomBytes(5).toString('hex').toUpperCase()}-01`;
       const tokenOperacji = nowy('op');
-      st.operacje.set(ref, { tokenOperacji, ile: 0, blad });
+      st.operacje.set(ref, { tokenOperacji, ile: 0, blad, xades });
       return odp(202, { referenceNumber: ref, authenticationToken: { token: tokenOperacji, validUntil: new Date(Date.now() + 600000).toISOString() } });
     };
     if (method === 'POST' && p === '/auth/ksef-token') {
@@ -210,7 +216,7 @@ function atrapaKsef(o = {}) {
       if (!st.challenge || !ch || ch[1] !== st.challenge.challenge) return problem(400, 'Nieprawidłowe wyzwanie autoryzacyjne.');
       if (!xml.includes(`<Nip>${st.nip}</Nip>`)) return problem(400, 'Zły kontekst');
       const blad = weryfikujXades(xml, st.certPem);
-      return startOperacji(blad ? { code: 460, description: 'Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu', details: [blad] } : null);
+      return startOperacji(blad ? { code: 460, description: 'Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu', details: [blad] } : null, true);
     }
     const mStatus = /^\/auth\/(rev2\/)?([^/]+)$/.exec(p);
     if (method === 'GET' && mStatus && !['challenge', 'sessions'].includes(mStatus[2])) {
@@ -228,6 +234,7 @@ function atrapaKsef(o = {}) {
       const a = nowy('acc');
       const r = nowy('ref');
       st.dostep.add(a);
+      if (op.xades) st.dostepXades.add(a);
       st.odswiezanie.add(r);
       const wazny = st.wygasDostep ? Date.now() - 1000 : Date.now() + 15 * 60000;
       return odp(200, { accessToken: { token: a, validUntil: new Date(wazny).toISOString() }, refreshToken: { token: r, validUntil: new Date(Date.now() + 7 * 86400000).toISOString() } });
@@ -274,10 +281,78 @@ function atrapaKsef(o = {}) {
       st.pobraneXml.push(numer);
       return new Response(st.xml[numer] || xmlFaktury(f), { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
     }
+    // ---- certyfikaty KSeF
+    if (p.startsWith('/certificates')) {
+      if (!st.dostep.has(bearer)) return odp(401, { title: 'Unauthorized', status: 401, detail: 'Token wygasł' });
+      if (!st.dostepXades.has(bearer)) return problem(400, 'Uwierzytelnienie tokenem KSeF nie pozwala na operacje na certyfikatach.');
+    }
+    if (method === 'GET' && p === '/certificates/limits') {
+      return odp(200, { canRequest: true, enrollment: { remaining: 300, limit: 300 }, certificate: { remaining: 2, limit: 2 } });
+    }
+    if (method === 'GET' && p === '/certificates/enrollments/data') return odp(200, st.daneWniosku);
+    if (method === 'POST' && p === '/certificates/enrollments') {
+      const c = JSON.parse(body);
+      if (!/^[a-zA-Z0-9_\- ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{5,100}$/.test(c.certificateName || '')) return problem(400, 'Zła nazwa certyfikatu');
+      if (c.certificateType !== 'Authentication') return problem(400, 'Zły typ certyfikatu');
+      const wydany = wydajZCsr(st, c.csr);
+      if (wydany.blad) return problem(400, wydany.blad);
+      const ref = `20261201-CE-${crypto.randomBytes(5).toString('hex').toUpperCase()}-01`;
+      st.wnioski.set(ref, { ...wydany, nazwa: c.certificateName, ile: 0 });
+      return odp(202, { referenceNumber: ref, timestamp: new Date().toISOString() });
+    }
+    const mWniosek = /^\/certificates\/enrollments\/([^/]+)$/.exec(p);
+    if (method === 'GET' && mWniosek) {
+      const w = st.wnioski.get(decodeURIComponent(mWniosek[1]));
+      if (!w) return problem(400, 'Nie ma takiego wniosku');
+      if (w.ile++ < 1) return odp(200, { requestDate: new Date().toISOString(), status: { code: 100, description: 'Wniosek przyjęty do realizacji' } });
+      return odp(200, { requestDate: new Date().toISOString(), status: { code: 200, description: 'Wniosek obsłużony (certyfikat wygenerowany)' }, certificateSerialNumber: w.serial });
+    }
+    if (method === 'POST' && p === '/certificates/retrieve') {
+      const c = JSON.parse(body);
+      const lista = [...st.wnioski.values()].filter((w) => (c.certificateSerialNumbers || []).includes(w.serial));
+      return odp(200, { certificates: lista.map((w) => ({ certificate: w.der.toString('base64'), certificateName: w.nazwa, certificateSerialNumber: w.serial, certificateType: 'Authentication' })) });
+    }
+    const mUniewaz = /^\/certificates\/([^/]+)\/revoke$/.exec(p);
+    if (method === 'POST' && mUniewaz) {
+      const c = JSON.parse(body || '{}');
+      st.uniewaznione.push({ serial: decodeURIComponent(mUniewaz[1]), powod: c.revocationReason });
+      return new Response(null, { status: 204 });
+    }
     return odp(404, { title: 'Not Found', status: 404, detail: `${method} ${p}` });
   }
 
   return { fetch, stan: st, mf };
+}
+
+/**
+ * „Centrum certyfikacji KSeF” atrapy: sprawdza CSR (podpis, podmiot = dane do wniosku, klucz EC P-256 / RSA 2048)
+ * i wystawia certyfikat openssl-em. Zwraca { serial, der } albo { blad }.
+ */
+function wydajZCsr(st, csrB64) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'afya-ksef-ca-'));
+  if (!st.ca) {
+    execFileSync('openssl', ['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', path.join(d, 'ca.key')]);
+    execFileSync('openssl', ['req', '-new', '-x509', '-key', path.join(d, 'ca.key'), '-out', path.join(d, 'ca.crt'), '-days', '30', '-subj', '/C=PL/O=Atrapa KSeF/CN=CCK KSeF TEST']);
+    st.ca = { key: path.join(d, 'ca.key'), crt: path.join(d, 'ca.crt') };
+  }
+  const csr = path.join(d, 'w.csr');
+  fs.writeFileSync(csr, `-----BEGIN CERTIFICATE REQUEST-----\n${String(csrB64).match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE REQUEST-----\n`);
+  try {
+    execFileSync('openssl', ['req', '-in', csr, '-verify', '-noout'], { stdio: 'ignore' });
+  } catch (_) {
+    return { blad: 'Nieprawidłowy podpis CSR' };
+  }
+  const tekst = execFileSync('openssl', ['req', '-in', csr, '-noout', '-text']).toString();
+  if (!/ASN1 OID: prime256v1|Public-Key: \(2048 bit\)/.test(tekst)) return { blad: 'Niedozwolony typ klucza' };
+  const podmiot = execFileSync('openssl', ['req', '-in', csr, '-noout', '-subject', '-nameopt', 'sep_comma_plus,utf8,sname']).toString();
+  const oczekiwane = Object.entries({ CN: st.daneWniosku.commonName, SN: st.daneWniosku.surname, GN: st.daneWniosku.givenName, C: st.daneWniosku.countryName, serialNumber: st.daneWniosku.serialNumber })
+    .filter(([, v]) => v)
+    .every(([k, v]) => podmiot.includes(`${k}=${v}`));
+  if (!oczekiwane) return { blad: `Dane w CSR różnią się od danych do wniosku: ${podmiot.trim()}` };
+  const serial = crypto.randomBytes(8).toString('hex').toUpperCase().replace(/^0/, '1');
+  const crt = path.join(d, 'w.crt');
+  execFileSync('openssl', ['x509', '-req', '-in', csr, '-CA', st.ca.crt, '-CAkey', st.ca.key, '-set_serial', `0x${serial}`, '-days', '730', '-out', crt, '-outform', 'DER'], { stdio: 'ignore' });
+  return { serial, der: fs.readFileSync(crt) };
 }
 
 /** Weryfikacja XAdES jak po stronie KSeF (uproszczona): skróty referencji, podpis, certyfikat. */

@@ -19,3 +19,27 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+Security notice
+
+This node works with access to the Polish National e-Invoice System (KSeF):
+a KSeF token or a KSeF certificate with its private key, and invoice data.
+It is provided "as is" (see above). Whoever installs and uses it understands
+the role of securing it and is responsible for doing so: the Node-RED editor
+(adminAuth), its HTTP endpoints and the page password or token, the machine
+and its backups, the vault password, and the permissions given to the KSeF
+token or certificate (reading invoices is enough for this node). Use it only
+if you understand these risks.
+
+Uwaga dotycząca bezpieczeństwa
+
+Ten węzeł korzysta z dostępu do Krajowego Systemu e-Faktur (KSeF): tokena
+KSeF albo certyfikatu KSeF z kluczem prywatnym oraz danych faktur. Jest
+udostępniany „tak jak jest” (zob. wyżej). Kto go instaluje i używa, rozumie
+rolę zabezpieczenia tego węzła i za nie odpowiada: edytor Node-RED
+(adminAuth), adresy HTTP oraz hasło lub token strony, komputer i jego kopie
+zapasowe, hasło do sejfu oraz uprawnienia nadane tokenowi lub certyfikatowi
+KSeF (do tego węzła wystarczy przeglądanie faktur). Używaj go tylko wtedy,
+gdy rozumiesz te ryzyka.

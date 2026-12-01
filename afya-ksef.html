@@ -72,6 +72,14 @@
         certHint: 'KSeF certificate of type <b>Uwierzytelnianie</b> from <i>Aplikacja Podatnika KSeF</i>: the <code>.crt</code> file, ' +
           'the <code>.key</code> file and the password set when the key was generated. The files are stored as Node-RED credentials.',
         credHint: 'Stored as Node-RED credentials – never exported with the flow.',
+        vault: 'Keep the token / certificate in a vault (recommended)',
+        vaultHint: 'You enter the token (or certificate) on the <b>web page</b>, not here: it is encrypted with a vault password ' +
+          'that is stored nowhere. After every Node-RED restart the page asks for that password – until then the node does ' +
+          'not connect to KSeF. Recommended: a KSeF token with only the <b>przeglądanie faktur</b> permission. Needs ' +
+          '<b>Show a web page</b> with a password. On saving, token and certificate fields here are cleared.',
+        reminder: 'Vault locked', remOnce: 'SMS text once after a restart', remAlways: 'SMS text at every check until unlocked',
+        reminderHint: 'While the vault is locked the node does not ask KSeF; <code>msg.payload.tekstSejf</code> carries a text to send.',
+        sVault: 'Log in: <b>token / certificate from the vault</b> (password on the web page after every restart), NIP <code>{n}</code>, {e}.',
         secInvoices: 'Invoices', amounts: 'Amounts', amNet: 'net (netto)', amGross: 'gross (brutto)', amBoth: 'both (net, VAT, gross)',
         monthBy: 'Month by', byIssue: 'issue date', byKsef: 'date received in KSeF',
         prev: 'Also check the previous month (invoices that arrive late)',
@@ -126,6 +134,14 @@
         certHint: 'Certyfikat KSeF typu <b>Uwierzytelnianie</b> z <i>Aplikacji Podatnika KSeF</i>: plik <code>.crt</code>, ' +
           'plik <code>.key</code> i hasło nadane przy generowaniu klucza. Pliki są zapisywane jako dane uwierzytelniające Node-RED.',
         credHint: 'Zapisywane jako dane uwierzytelniające Node-RED – nie trafiają do eksportu flow.',
+        vault: 'Token / certyfikat w sejfie (zalecane)',
+        vaultHint: 'Token (albo certyfikat) wpisujesz na <b>stronie WWW</b>, nie tutaj: jest szyfrowany hasłem do sejfu, ' +
+          'którego nie zapisujemy nigdzie. Po każdym restarcie Node-RED strona prosi o to hasło – do tego czasu węzeł nie ' +
+          'łączy się z KSeF. Zalecane: token KSeF tylko z uprawnieniem <b>przeglądanie faktur</b>. Wymaga <b>strony WWW</b> ' +
+          'z hasłem. Przy zapisie pola tokena i certyfikatu tutaj są czyszczone.',
+        reminder: 'Sejf zamknięty', remOnce: 'tekst SMS raz po restarcie', remAlways: 'tekst SMS przy każdym sprawdzeniu, aż do podania hasła',
+        reminderHint: 'Przy zamkniętym sejfie węzeł nie pyta KSeF; w <code>msg.payload.tekstSejf</code> jest tekst do wysłania.',
+        sVault: 'Logowanie: <b>token / certyfikat z sejfu</b> (hasło na stronie WWW po każdym restarcie), NIP <code>{n}</code>, {e}.',
         secInvoices: 'Faktury', amounts: 'Kwoty', amNet: 'netto', amGross: 'brutto', amBoth: 'oba (netto, VAT, brutto)',
         monthBy: 'Miesiąc wg', byIssue: 'daty wystawienia', byKsef: 'daty otrzymania w KSeF',
         prev: 'Sprawdzaj też poprzedni miesiąc (faktury, które przychodzą z opóźnieniem)',
@@ -244,6 +260,8 @@
           },
         },
         metoda: { value: 'token' },
+        sejf: { value: false },
+        przypomnienieSejfu: { value: 'raz' },
         identyfikator: { value: 'certificateSubject' },
         nazwaCert: { value: '' },
         nazwaKlucza: { value: '' },
@@ -284,6 +302,12 @@
       labelStyle: function () {
         return this.name ? 'node_label_italic' : '';
       },
+      oneditsave: function () {
+        if ($('#node-input-sejf').is(':checked')) {
+          // token i certyfikat są tylko w sejfie – nie zostawiamy ich w flows_cred.json
+          $('#node-input-token, #node-input-cert, #node-input-klucz, #node-input-hasloKlucza, #node-input-nazwaCert, #node-input-nazwaKlucza').val('');
+        }
+      },
       oneditprepare: function () {
         if (!this.scope) $('#node-input-scope').val('global');
         if (['auto', 'en', 'pl'].indexOf(this.lang) < 0) $('#node-input-lang').val('auto');
@@ -292,14 +316,23 @@
         const variable = $('#node-input-variableName');
         variable.typedInput({ types: ['global', 'flow'], typeField: '#node-input-scope' });
 
-        // --- logowanie: token albo certyfikat
-        $('#node-input-metoda')
-          .on('change', function () {
-            const cert = $(this).val() === 'cert';
-            $('.afya-ksef-token').toggle(!cert);
-            $('.afya-ksef-cert').toggle(cert);
-          })
-          .trigger('change');
+        // --- logowanie: sejf (dane wpisywane na stronie WWW) albo token / certyfikat w ustawieniach węzła
+        const loginRows = function () {
+          const vault = $('#node-input-sejf').is(':checked');
+          const cert = $('#node-input-metoda').val() === 'cert';
+          $('.afya-ksef-vault').toggle(vault);
+          $('.afya-ksef-plain').toggle(!vault);
+          $('.afya-ksef-token').toggle(!vault && !cert);
+          $('.afya-ksef-cert').toggle(!vault && cert);
+          // identyfikacja certyfikatem przydaje się też w sejfie (certyfikat z sejfu)
+          if (vault) $('#node-input-identyfikator').closest('.form-row').show();
+        };
+        $('#node-input-metoda').on('change', loginRows);
+        $('#node-input-sejf').on('change', function () {
+          if ($(this).is(':checked') && !$('#node-input-strona').is(':checked')) $('#node-input-strona').prop('checked', true).trigger('change');
+          loginRows();
+        });
+        loginRows();
 
         // --- pliki .crt / .key: wczytane w przeglądarce, zapisane jako credentials
         const creds = this.credentials || {};
@@ -398,9 +431,11 @@
           const nip = String($('#node-input-nip').val() || '').replace(/[\s-]/g, '');
           const cert = $('#node-input-metoda').val() === 'cert';
           const env = $('#node-input-srodowisko option:selected').text();
-          let text = nipOk(nip)
-            ? T('sLogin', { m: esc(cert ? T('methodCert') : T('methodToken')), n: esc(nip), e: esc(env) })
-            : T('sNoNip');
+          let text = !nipOk(nip)
+            ? T('sNoNip')
+            : $('#node-input-sejf').is(':checked')
+              ? T('sVault', { n: esc(nip), e: esc(env) })
+              : T('sLogin', { m: esc(cert ? T('methodCert') : T('methodToken')), n: esc(nip), e: esc(env) });
           text += '<br>' + T('sMonths', {
             m: $('#node-input-poprzedni').is(':checked') ? T('sThisPrev') : T('sThis'),
             b: esc($('#node-input-typDaty option:selected').text()),
@@ -438,7 +473,7 @@
           $('#afya-ksef-summary').html(text);
         };
         $('#node-input-nip, #node-input-szablonPrzychody, #node-input-szablonKoszty').on('change keyup', summary);
-        $('#node-input-srodowisko, #node-input-metoda, #node-input-kwoty, #node-input-typDaty').on('change', summary);
+        $('#node-input-srodowisko, #node-input-metoda, #node-input-kwoty, #node-input-typDaty, #node-input-sejf').on('change', summary);
         $('#node-input-przelewy, #node-input-kwotaPrzelewu, #node-input-separator').on('change', summary);
         $('#node-input-poprzedni, #node-input-przychody, #node-input-koszty, #node-input-zSuma, #node-input-bezPl, #node-input-strona')
           .on('change', summary);
@@ -485,7 +520,20 @@
       <label for="node-input-nip"><i class="fa fa-building"></i> <span data-t="nip">Company NIP</span></label>
       <input type="text" id="node-input-nip" data-t-ph="nipPh" placeholder="10 digits, e.g. 1111111111" autocomplete="off" style="width: 65%;">
     </div>
-    <div class="form-row">
+    <div class="afya-check">
+      <input type="checkbox" id="node-input-sejf">
+      <label for="node-input-sejf"><i class="fa fa-lock"></i> <span data-t="vault">Keep the token / certificate in a vault (recommended)</span></label>
+    </div>
+    <div class="afya-hint afya-ksef-vault" data-t="vaultHint"></div>
+    <div class="form-row afya-ksef-vault">
+      <label for="node-input-przypomnienieSejfu"><i class="fa fa-bell"></i> <span data-t="reminder">Vault locked</span></label>
+      <select id="node-input-przypomnienieSejfu" style="width: 65%;">
+        <option value="raz" data-t="remOnce">SMS text once after a restart</option>
+        <option value="zawsze" data-t="remAlways">SMS text at every check until unlocked</option>
+      </select>
+    </div>
+    <div class="afya-hint afya-ksef-vault" data-t="reminderHint"></div>
+    <div class="form-row afya-ksef-plain">
       <label for="node-input-metoda"><i class="fa fa-sign-in"></i> <span data-t="method">Log in with</span></label>
       <select id="node-input-metoda" style="width: 65%;">
         <option value="token" data-t="methodToken">KSeF token</option>
@@ -527,7 +575,7 @@
       </select>
     </div>
     <div class="afya-hint afya-ksef-cert" data-t="certHint">KSeF certificate of type Uwierzytelnianie: the .crt file, the .key file and its password.</div>
-    <div class="afya-hint" data-t="credHint">Stored as Node-RED credentials – never exported with the flow.</div>
+    <div class="afya-hint afya-ksef-plain" data-t="credHint">Stored as Node-RED credentials – never exported with the flow.</div>
 
     <div class="afya-section"><i class="fa fa-list-alt"></i> <span data-t="secInvoices">Invoices</span></div>
     <div class="form-row">
@@ -714,6 +762,18 @@
     <code>openssl pkcs12 -in cert.p12 -clcerts -nokeys -out cert.crt</code> and
     <code>openssl pkcs12 -in cert.p12 -nocerts -out cert.key</code>.</p>
 
+  <h3>Vault (recommended)</h3>
+  <p>Tick <i>Keep the token / certificate in a vault</i> and <i>Show a web page</i> with a password, deploy, open the page
+    and <b>create the vault</b> there: paste the KSeF token (recommended: a token with only <i>przeglądanie faktur</i>) or
+    upload <code>.crt</code> + <code>.key</code>, and choose a vault password. The secret is encrypted (scrypt +
+    AES-256-GCM) in <code>~/.node-red/afya-ksef/&lt;id&gt;-sejf.json</code>; the password is stored nowhere. After every
+    Node-RED restart the vault is locked – the node does not ask KSeF and gives an SMS text in
+    <code>payload.tekstSejf</code> (once, or at every check) – until someone enters the vault password on the page.
+    On <b>🔓 Sejf</b> you can also get a <b>KSeF certificate with a key generated in the vault</b> (the key never leaves
+    it): log in with the certificate already in the vault, or sign the downloaded request with Profil Zaufany /
+    a qualified signature. The options there (change password, replace the token / certificate, certificate, delete)
+    are folded sections – open the one you need. Secure the Node-RED editor (<code>adminAuth</code>) as well.</p>
+
   <h3>Invoice page</h3>
   <p>With <i>Show a web page</i> the node serves <code>http://&lt;node-red&gt;:1880/&lt;page path&gt;</code>
     (under <code>httpNodeRoot</code>): totals of revenue, costs and the result, and two tables like a journal –
@@ -722,7 +782,9 @@
     (saved in Node-RED) and links <b>PDF</b> (readable invoice – <i>Save PDF / print</i>; notes and attachment
     included, amounts in notes highlighted) and <b>XML</b>. Downloaded XML is cached for 30 days. Purchase rows show
     the bank account under the seller. Under the costs, <b>Do przelewu</b> lists each purchase invoice with the recipient, bank account,
-    amount, title and due date (overdue, paid, split payment marked) – every value has a <b>copy</b> button, and a
+    amount, title and due date (overdue, paid, split payment marked) – every value has a <b>copy</b> button; paid cards
+    get a green border and a tick, and a transfer can be <b>planned for a day</b> (blue border) – the day after it the
+    invoice counts as paid. A
     click on an amount in the tables copies it as <code>1518.44</code> (or <code>1518,44</code>). Copying works over
     plain http in the local network too. Arrows switch between the stored months (up to 13). Access: page password
     and/or access token (<code>?token=…</code>); without both the page stays off.</p>
@@ -742,10 +804,19 @@
     <code>payload.tekstKoszty</code>, oba w <code>payload.tekst</code> (puste, gdy nic nowego); w tekście numer
     faktury i numer KSeF. <code>msg.test = true</code> – test SMS. Pierwszy odczyt tylko zapamiętuje faktury.
     KSeF pozwala na 20 zapytań o faktury na godzinę – sprawdzaj co godzinę.</p>
+  <p><b>Sejf (zalecane)</b> – zaznacz <i>Token / certyfikat w sejfie</i> i stronę WWW z hasłem, wdróż, otwórz stronę i tam
+    <b>utwórz sejf</b>: wklej token KSeF (zalecany: tylko z <i>przeglądaniem faktur</i>) albo wgraj <code>.crt</code> +
+    <code>.key</code> i ustaw hasło do sejfu. Hasła nie zapisujemy nigdzie. Po każdym restarcie Node-RED sejf jest
+    zamknięty: węzeł nie pyta KSeF, w <code>payload.tekstSejf</code> daje tekst SMS (raz albo przy każdym sprawdzeniu),
+    aż ktoś poda hasło na stronie. W <b>🔓 Sejf</b> możesz też dostać <b>certyfikat KSeF z kluczem wygenerowanym w
+    sejfie</b> (klucz go nie opuszcza) – logując się certyfikatem z sejfu albo podpisując pobrany dokument Profilem
+    Zaufanym / podpisem kwalifikowanym. Opcje sejfu (zmiana hasła, wymiana tokena / certyfikatu, certyfikat, usunięcie)
+    są w zwiniętych sekcjach – rozwijasz tylko potrzebną. Zabezpiecz też edytor Node-RED (<code>adminAuth</code>).</p>
   <p><b>Strona z fakturami</b> – dwie tabele jak w dzienniku (przychody i koszty) z numerami KSeF, sumami
     i wynikiem miesiąca, a pod kosztami <b>Do przelewu</b>: odbiorca, konto, kwota (brutto albo netto, z kropką
     albo przecinkiem) i tytuł – wszystko z przyciskiem <i>kopiuj</i>. W tabelach: data wystawienia i <b>termin
-    płatności</b> (sortowanie po jednym albo drugim), <b>odhaczanie zapłaconych kółkiem</b> (zapłacone się zwijają), konto pod sprzedawcą,
+    płatności</b> (sortowanie po jednym albo drugim), <b>odhaczanie zapłaconych kółkiem</b> (zapłacone się zwijają; karta
+    zapłaconej – zielona ramka i ✓), <b>plan przelewu na dzień</b> (niebieska ramka; dzień po nim faktura jest zapłacona), konto pod sprzedawcą,
     linki <b>PDF</b> (czytelna faktura z uwagami i załącznikiem – zapisz jako PDF) i <b>XML</b> (cache 30 dni).
     Gdy w opisie faktury jest inna kwota niż na fakturze – ostrzeżenie ⚠. Dostęp po haśle albo z linku z tokenem.</p>
 
