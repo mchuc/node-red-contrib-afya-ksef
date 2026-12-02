@@ -1,6 +1,6 @@
 {
   "name": "node-red-contrib-afya-ksef",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Node-RED node for KSeF, the Polish National e-Invoice System (API 2.0): this month's sales (revenue) and purchase (cost) invoices with KSeF numbers, new invoices as ready-made SMS text, and a password-protected journal page with bank accounts to copy, invoice PDF/XML, paid ticks and transfer files (XML/CSV/Excel). KSeF token or certificate kept only in an encrypted vault; invoices on disk encrypted too. No dependencies.",
   "main": "afya-ksef.js",
   "scripts": {

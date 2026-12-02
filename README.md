@@ -193,7 +193,10 @@ bottom the transfer cards.
   Every row and card has clear buttons: **Oznacz jako zapłaconą / Odznacz jako zapłaconą** and **＋ Do paczki przelewów**,
 * **transfer file** – add invoices with *＋ Do paczki przelewów* (or **🏦 Zaznacz wszystkie możliwe do paczki przelewów (N)** at
   a section heading – it selects every invoice of that section that can be paid with the file); the transfers bar appears at the bottom of the screen only once at least one
-  invoice is selected (an invoice with a planned transfer cannot be added – remove its plan first), then
+  invoice is selected (an invoice with a planned transfer cannot be added – remove its plan first); it shows two totals:
+  **Do zapłaty łącznie** (what leaves the account – with the settlements on the invoices) and **Wartość FV**
+  *netto / brutto* (switch; the default follows *Amounts*, the browser remembers the choice) – with the difference
+  when they are not equal; then
   **🏦 Przelewy – wygeneruj plik**: a calendar suggests the **earliest due date** of the selected invoices (weekend → Friday,
   never before today) – pick another day if you like, all transfers get that date. Format (the default is set in the
   node, *Transfer file*): **Nest Bank** XML or CSV (UTF-8), **mBank** Elixir-0 (UTF-8, at most 50 transfers / 10 KB),
@@ -402,7 +405,9 @@ a w liście stan terminu ma znaczek jak w kartach (🗓 przelew …, po terminie
 
 **Plik przelewów.** Dodaj faktury przyciskiem *＋ Do paczki przelewów* (albo **🏦 Zaznacz wszystkie możliwe do paczki przelewów (N)**
 przy nagłówku sekcji – zaznaczy wszystkie faktury tej sekcji, które da się zapłacić plikiem); pasek przelewów pojawia się na dole ekranu dopiero, gdy zaznaczysz choć jedną
-fakturę (faktury z zaplanowanym przelewem nie da się dodać – najpierw „Usuń plan” w karcie) – tam
+fakturę (faktury z zaplanowanym przelewem nie da się dodać – najpierw „Usuń plan” w karcie); pokazuje dwie rubryki:
+**Do zapłaty łącznie** (tyle wyjdzie z konta – z rozliczeniami z faktur) i **Wartość FV** *netto / brutto* (przełącznik;
+domyślnie jak *Amounts*, przeglądarka pamięta wybór) – z różnicą, gdy kwoty się nie zgadzają; tam
 **🏦 Przelewy – wygeneruj plik**: kalendarz podpowiada **najbliższy termin płatności** zaznaczonych faktur (weekend → piątek, nigdy przed
 dziś) – możesz wybrać inny dzień, wszystkie przelewy dostaną tę datę. Format (domyślny ustawiasz w węźle, *Plik
 przelewów*): **Nest Bank** XML albo CSV (UTF-8), **mBank** Elixir-0 (UTF-8, najwyżej 50 przelewów / 10 KB), **ING**

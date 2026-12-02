@@ -1,3 +1,9 @@
+1.4.3 (2026-12-02):
+- Transfers bar: two totals for the selected invoices – "Do zapłaty łącznie" (the sum of the transfers, i.e. with the
+  settlements on the invoices: charges, deductions, paid parts) and "Wartość FV" net or gross (switch; the default
+  follows the Amounts setting, the browser remembers the choice); when they differ, the difference is shown
+  ("do zapłaty więcej o …"); the same two totals in the file panel
+
 1.4.2 (2026-12-01):
 - An invoice with a planned transfer can no longer be added to the transfer batch – the card shows
   "🗓 przelew zaplanowany" instead of "＋ Do paczki przelewów" (remove the plan first); the server refuses it as well

@@ -192,9 +192,17 @@ test('plik przelewów na stronie: zaznaczenie w kartach, kalendarz z podpowiedzi
   assert.match(html, /<span class="pp-k">•••• 355387 <a class="pp-rb" href="[^"]*sejf=1[^"]*">Zmień numer rachunku<\/a>/);
   assert.ok(!html.includes(MOJE));
   assert.match(html, /<p class="pp-rek" hidden><\/p>/); // rekomendacja: termin pierwszej płatności (skrypt)
+  // pasek: dwie rubryki – do zapłaty łącznie i wartość faktur netto / brutto (przełącznik; domyślnie wg kwot strony – tu brutto)
+  assert.match(html, /<span class="pp-rl">Do zapłaty łącznie<\/span><b class="pp-rdz">0,00 zł<\/b>/);
+  assert.match(html, /<span class="pp-rl">Wartość FV <span class="pp-nb" role="group" aria-label="netto czy brutto"><button type="button" data-nb="netto">netto<\/button><button type="button" data-nb="brutto" aria-pressed="true">brutto<\/button><\/span><\/span><b class="pp-rfv">0,00 zł<\/b>/);
   assert.ok(html.includes(`<input type="date" id="pp-data" name="data" value="${dzis}" min="${dzis}" required>`));
   for (const f of koszty) {
-    assert.ok(html.includes(`<input type="checkbox" name="ksef" value="${f.ksef}" form="pp" data-kw="${f.brutto.toFixed(2)}" data-termin="${f.platnosc.termin}" data-numer="${f.numer}">`), f.numer);
+    assert.ok(
+      html.includes(
+        `<input type="checkbox" name="ksef" value="${f.ksef}" form="pp" data-kw="${f.brutto.toFixed(2)}" data-netto="${f.netto.toFixed(2)}" data-brutto="${f.brutto.toFixed(2)}" data-termin="${f.platnosc.termin}" data-numer="${f.numer}">`,
+      ),
+      f.numer,
+    );
   }
 
   // data wcześniej niż dziś, brak zaznaczenia, nieznana faktura
